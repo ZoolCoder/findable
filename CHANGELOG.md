@@ -4,7 +4,7 @@ Notable changes, newest first. Versions follow [semver](https://semver.org);
 before 1.0 a minor bump may change the config format, and any that does says so
 here with what to edit.
 
-## Unreleased
+## 0.2.1 - 2026-12-09
 
 - toolshell v0.5.0. The plan, saved plans and exit codes now come from its
   `plan` package. The saved-plan format is unchanged, so a plan saved by
@@ -34,6 +34,8 @@ here with what to edit.
 - The deletion prompt reads "this plan deletes or overwrites things", and
   so does the error for one with the config on stdin. A saved plan applied
   with another `-target` selection says "this plan was saved for [...]".
+- Built with Go 1.26.11, which fixes a crash in the net/http HTTP/1 server
+  (GO-2026-6859).
 
 ## 0.2.0 - 2026-10-23
 
