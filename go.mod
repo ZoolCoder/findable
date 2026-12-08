@@ -2,7 +2,7 @@ module github.com/zoolcoder/findable
 
 go 1.26.0
 
-toolchain go1.26.10
+toolchain go1.26.11
 
 require (
 	github.com/zoolcoder/toolshell v0.5.0
