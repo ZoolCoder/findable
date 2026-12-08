@@ -1,5 +1,3 @@
-github.com/zoolcoder/toolshell v0.4.0 h1:eoGCKjaLzLZp3pDUAm2Q6xk2Zc3OiE0RjvKiAXNv8ac=
-github.com/zoolcoder/toolshell v0.4.0/go.mod h1:tPnnJqaAUnXHVjD8ghDxcuVM0lqNxW/nM6PQc18oxpU=
 github.com/zoolcoder/toolshell v0.5.0 h1:I1xGbGkrBZIjoUDMduSeqTgQXmaa9y4tMeKXeUPPPis=
 github.com/zoolcoder/toolshell v0.5.0/go.mod h1:tPnnJqaAUnXHVjD8ghDxcuVM0lqNxW/nM6PQc18oxpU=
 golang.org/x/net v0.63.0 h1:HCoTmNh9EpD1PpK8gBNFY4gcTY4N+KQEO8ylfIKqFJ0=
