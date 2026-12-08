@@ -15,7 +15,13 @@
 | `doctor` | Install health. Read-only.
 |===
 
-`apply` takes only the id of a plan the server saved, never a plan body.
+`apply` takes only the id of a plan the server saved, never a plan body. A
+`plan_id` works once and expires after 10 minutes. The tools read the config
+the default lookup finds, never a path the agent names, so set
+`FINDABLE_CONFIG` in the server's environment: otherwise a `findable.yaml` in
+its working directory wins. Every call is logged,
+its input but not its output, to `mcp-calls.jsonl` in
+`$XDG_STATE_HOME/findable` (`~/.local/state/findable`).
 
 == Claude Code plugin
 

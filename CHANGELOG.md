@@ -4,6 +4,37 @@ Notable changes, newest first. Versions follow [semver](https://semver.org);
 before 1.0 a minor bump may change the config format, and any that does says so
 here with what to edit.
 
+## Unreleased
+
+- toolshell v0.5.0. The plan, saved plans and exit codes now come from its
+  `plan` package. The saved-plan format is unchanged, so a plan saved by
+  0.2.0 still applies; a saved plan with anything after it is now refused.
+- MCP: the tools no longer take a `config` input, and one an agent still
+  passes is ignored: they use the default lookup (`$FINDABLE_CONFIG`,
+  `./findable.yaml`, then the user config), so set `FINDABLE_CONFIG` in the
+  MCP server's environment. A `plan_id` now works once and expires after 10
+  minutes; an apply that fails part-way spends it too, while one refused
+  before it changed anything keeps it. Every call is logged, input but not
+  output, to `mcp-calls.jsonl` in `$XDG_STATE_HOME/findable`. Replies have
+  terminal and bidi control characters removed, and the terminal command a
+  refused apply names is shell-quoted.
+- Ctrl-C during `apply` stops it before the next action and says where it
+  stopped; a second Ctrl-C ends the process. `audit`, `status` and `doctor`
+  stop on it too, and a second Ctrl-C now ends `ui` while it shuts down.
+- The config lookup honours an absolute `XDG_CONFIG_HOME`; a relative one is
+  ignored.
+- `plan -out` writes the plan atomically, so a failed save leaves the
+  earlier plan whole, and always as 0600.
+- `plan -json` actions carry `destructive`.
+- Text from outside findable, in plan, audit, status and doctor output, in
+  `-json` and in the `error:` line, has bidi and other invisible format
+  characters removed as well as control characters. `audit -json` and
+  `status -json` escape them. Plan column widths count characters, not
+  bytes.
+- The deletion prompt reads "this plan deletes or overwrites things", and
+  so does the error for one with the config on stdin. A saved plan applied
+  with another `-target` selection says "this plan was saved for [...]".
+
 ## 0.2.0 - 2026-10-23
 
 - A live crawl records the URL each page answers 200 at and the redirects on
