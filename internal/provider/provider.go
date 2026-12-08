@@ -10,7 +10,7 @@ import (
 	"context"
 
 	"github.com/zoolcoder/findable/internal/config"
-	"github.com/zoolcoder/findable/internal/plan"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 // Provider reconciles one kind of target. The engine hands it a target whose

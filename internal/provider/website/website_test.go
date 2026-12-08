@@ -13,9 +13,9 @@ import (
 
 	"github.com/zoolcoder/findable/internal/check"
 	"github.com/zoolcoder/findable/internal/config"
-	"github.com/zoolcoder/findable/internal/plan"
 	"github.com/zoolcoder/findable/internal/site"
 	"github.com/zoolcoder/findable/internal/sitetest"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 func fixture(t *testing.T) (config.Target, string) {

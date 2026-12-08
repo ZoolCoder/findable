@@ -1,8 +1,6 @@
 package main
 
 import (
-	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -10,6 +8,7 @@ import (
 	"github.com/zoolcoder/findable/internal/config"
 	"github.com/zoolcoder/findable/internal/engine"
 	"github.com/zoolcoder/toolshell/doctor"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 // runDoctor checks the install: the binary on PATH, the config, and that
@@ -28,17 +27,21 @@ func runDoctor(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	r := doctor.New(version)
 	r.AddCheck(doctor.Binary(name))
 	cfg, err := config.Load(*path, nil)
-	r.Err("config", err, fmt.Sprintf("%s, %d target(s)", *path, len(cfg.Targets)))
-	if err == nil {
+	if err != nil {
+		r.Add("config", doctor.Fail, plan.Line(err.Error()))
+	} else {
+		r.Add("config", doctor.OK, plan.Line(fmt.Sprintf("%s, %d target(s)", *path, len(cfg.Targets))))
 		eng, err := engine.New(cfg, engine.Default(), nil)
 		if err != nil {
-			r.Add("targets", doctor.Fail, err.Error())
+			r.Add("targets", doctor.Fail, plan.Line(err.Error()))
 		} else {
-			for _, st := range eng.Status(context.Background()) {
+			ctx, stop := interruptible()
+			defer stop()
+			for _, st := range eng.Status(ctx) {
 				if st.Error != "" {
-					r.Add("target "+st.Target, doctor.Fail, st.Error)
+					r.Add("target "+plan.Line(st.Target), doctor.Fail, plan.Line(st.Error))
 				} else {
-					r.Add("target "+st.Target, doctor.OK, st.Summary)
+					r.Add("target "+plan.Line(st.Target), doctor.OK, plan.Line(st.Summary))
 				}
 			}
 		}
@@ -46,8 +49,6 @@ func runDoctor(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return r.Write(stdout, *asJSON)
 }
 
-func writeJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
-}
+// writeJSON writes v as indented JSON with the characters that steer a
+// terminal escaped: audit and status carry text from crawled pages.
+func writeJSON(w io.Writer, v any) error { return plan.WriteIndented(w, v) }
