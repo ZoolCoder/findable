@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/zoolcoder/findable/internal/engine"
-	"github.com/zoolcoder/findable/internal/plan"
 	"github.com/zoolcoder/findable/internal/sitetest"
 	"github.com/zoolcoder/toolshell/activity"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 func newPage(t *testing.T) (*Server, string) {

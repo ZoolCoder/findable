@@ -5,10 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"path/filepath"
-	"syscall"
 
 	"github.com/zoolcoder/findable/internal/engine"
 	"github.com/zoolcoder/findable/internal/ui"
@@ -36,7 +33,7 @@ func runUI(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	if dir == "" {
 		dir = activity.DataDir(name)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := interruptible()
 	defer stop()
 	return serveUI(ctx, *addr, findConfig(*path), dir, stdout)
 }

@@ -12,8 +12,8 @@ import (
 
 	"github.com/zoolcoder/findable/internal/check"
 	"github.com/zoolcoder/findable/internal/engine"
-	"github.com/zoolcoder/findable/internal/plan"
 	"github.com/zoolcoder/findable/internal/sitetest"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 // fixture writes the sitetest site and config and returns the config's
@@ -34,7 +34,7 @@ func run(t *testing.T, stdin string, args ...string) (string, error) {
 func TestPlanApplyConverge(t *testing.T) {
 	cfg, dir := fixture(t)
 	out, err := run(t, "", "plan", "-config", cfg, "-exit-code")
-	if !errors.Is(err, errDrift) || !strings.Contains(out, "CREATE  example  llms.txt") || !strings.Contains(out, "UPDATE  example  robots.txt") {
+	if !errors.Is(err, plan.ErrDrift) || !strings.Contains(out, "CREATE  example  llms.txt") || !strings.Contains(out, "UPDATE  example  robots.txt") {
 		t.Fatalf("plan: %v\n%s", err, out)
 	}
 	if out, err = run(t, "", "apply", "-config", cfg); err != nil || !strings.Contains(out, "applied and verified") {
@@ -44,7 +44,7 @@ func TestPlanApplyConverge(t *testing.T) {
 		t.Fatalf("llms.txt %q", b)
 	}
 	// What is left is the finding a rebuild clears: dist/ still lacks the block.
-	if out, err := run(t, "", "plan", "-config", cfg, "-exit-code"); !errors.Is(err, errManualOnly) || !strings.Contains(out, "ai.crawler.allowed") {
+	if out, err := run(t, "", "plan", "-config", cfg, "-exit-code"); !errors.Is(err, plan.ErrManualOnly) || !strings.Contains(out, "ai.crawler.allowed") {
 		t.Fatalf("converged plan: %v\n%s", err, out)
 	}
 	if out, _ := run(t, "", "status", "-config", cfg); !strings.Contains(out, "2 pages, 0 errors, 1 warnings, 0 notes") {
@@ -55,8 +55,27 @@ func TestPlanApplyConverge(t *testing.T) {
 func TestSavedPlanRefusesWhenTheWorldMoved(t *testing.T) {
 	cfg, dir := fixture(t)
 	saved := filepath.Join(t.TempDir(), "plan.json")
-	if _, err := run(t, "", "plan", "-config", cfg, "-json", "-out", saved); err != nil {
+	out, err := run(t, "", "plan", "-config", cfg, "-json", "-out", saved)
+	if err != nil || !strings.Contains(out, "apply it with: findable apply "+saved) {
+		t.Fatalf("plan -out: %v\n%s", err, out)
+	}
+	// The saved format is 0.2.0's, so a plan saved by 0.2.0 still applies.
+	var doc map[string]any
+	b, _ := os.ReadFile(saved)
+	if err := json.Unmarshal(b, &doc); err != nil {
 		t.Fatal(err)
+	}
+	for key := range doc {
+		if key != "version" && key != "targets" && key != "actions" {
+			t.Errorf("saved plan has %q, which 0.2.0 did not write", key)
+		}
+	}
+	for _, a := range doc["actions"].([]any) {
+		for key := range a.(map[string]any) {
+			if key != "op" && key != "target" && key != "resource" && key != "detail" {
+				t.Errorf("saved action has %q, which 0.2.0 did not write", key)
+			}
+		}
 	}
 	if info, err := os.Stat(saved); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("saved plan %v %v", info, err)
@@ -122,44 +141,6 @@ func TestValidateDoctorVersionAndErrors(t *testing.T) {
 	}
 }
 
-func TestConfirm(t *testing.T) {
-	for in, want := range map[string]bool{
-		"yes\n": true, "YES\n": true, " yes\n": true, "yes": true,
-		"y\n": false, "\n": false, "": false, "yes please\n": false,
-	} {
-		if got := confirm(strings.NewReader(in), &bytes.Buffer{}); got != want {
-			t.Errorf("confirm(%q) = %v, want %v", in, got, want)
-		}
-	}
-}
-
-func TestConfirmDeletes(t *testing.T) {
-	var deletes plan.Plan
-	deletes.Add(plan.Action{Op: plan.OpDelete, Target: "a", Resource: "old.txt"})
-	var creates plan.Plan
-	creates.Add(plan.Action{Op: plan.OpCreate, Target: "a", Resource: "new.txt"})
-
-	for _, in := range []string{"no\n", "", "y\n"} {
-		if err := confirmDeletes(deletes, false, false, strings.NewReader(in), &bytes.Buffer{}); !errors.Is(err, errCancelled) {
-			t.Errorf("stdin %q: %v, want errCancelled", in, err)
-		}
-	}
-	for _, in := range []string{"yes\n", "YES\n"} {
-		if err := confirmDeletes(deletes, false, false, strings.NewReader(in), &bytes.Buffer{}); err != nil {
-			t.Errorf("stdin %q: %v", in, err)
-		}
-	}
-	if err := confirmDeletes(deletes, true, false, strings.NewReader(""), &bytes.Buffer{}); err != nil {
-		t.Errorf("-yes: %v", err)
-	}
-	if err := confirmDeletes(deletes, false, true, strings.NewReader("yes\n"), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "pass -yes to confirm") {
-		t.Errorf("stdin config: %v", err)
-	}
-	if err := confirmDeletes(creates, false, false, strings.NewReader(""), &bytes.Buffer{}); err != nil {
-		t.Errorf("no deletes: %v", err)
-	}
-}
-
 func TestAuditUnreadableTargetOutranksFindings(t *testing.T) {
 	cfg, _ := fixture(t)
 	page := filepath.Join(filepath.Dir(cfg), "dist", "index.html")
@@ -184,8 +165,18 @@ func TestAuditUnreadableTargetOutranksFindings(t *testing.T) {
 func TestHelpIsNotAnError(t *testing.T) {
 	for _, cmd := range []string{"plan", "audit", "doctor", "ui"} {
 		out, err := run(t, "", cmd, "-h")
-		if !errors.Is(err, flag.ErrHelp) || !strings.Contains(out, "Exit codes:") {
+		if !errors.Is(err, flag.ErrHelp) || exitCode(err) != 0 || !strings.Contains(out, "Exit codes:") {
 			t.Errorf("%s -h: %v\n%s", cmd, err, out)
+		}
+	}
+}
+
+func TestExitCodes(t *testing.T) {
+	for err, want := range map[error]int{
+		nil: 0, plan.ErrDrift: 2, errFindings: 2, plan.ErrManualOnly: 3, plan.ErrCancelled: 1, errors.New("x"): 1,
+	} {
+		if got := exitCode(err); got != want {
+			t.Errorf("exitCode(%v) = %d, want %d", err, got, want)
 		}
 	}
 }
@@ -193,11 +184,17 @@ func TestHelpIsNotAnError(t *testing.T) {
 func TestFindConfigOrder(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv(envConfig, "")
 	t.Chdir(t.TempDir())
 
 	if got, want := findConfig(""), filepath.Join(home, ".config", "findable", "findable.yaml"); got != want {
 		t.Errorf("nothing set: got %q, want %q", got, want)
+	}
+	xdgHome := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdgHome)
+	if got, want := findConfig(""), filepath.Join(xdgHome, "findable", "findable.yaml"); got != want {
+		t.Errorf("XDG_CONFIG_HOME: got %q, want %q", got, want)
 	}
 
 	if err := os.WriteFile("findable.yaml", nil, 0o600); err != nil {
@@ -205,6 +202,14 @@ func TestFindConfigOrder(t *testing.T) {
 	}
 	if got := findConfig(""); got != "findable.yaml" {
 		t.Errorf("local file: got %q", got)
+	}
+
+	// With no home, the working directory, not the shared temp directory.
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	_ = os.Remove("findable.yaml")
+	if got := findConfig(""); got != "findable.yaml" {
+		t.Errorf("no home: got %q", got)
 	}
 
 	t.Setenv(envConfig, "/e.yaml")
@@ -259,5 +264,15 @@ func TestAuditOutputDropsControlCharacters(t *testing.T) {
 	if strings.ContainsRune(b.String(), '\x1b') || strings.ContainsRune(b.String(), '\x07') ||
 		strings.Contains(b.String(), "\nerror forged") || strings.Contains(b.String(), "\n== fake") {
 		t.Errorf("control characters reached the output:\n%q", b.String())
+	}
+}
+
+func TestJSONOutputEscapesWhatSteersATerminal(t *testing.T) {
+	var b bytes.Buffer
+	if err := writeJSON(&b, []engine.TargetStatus{{Target: "t", Summary: "a\u202eb\u009bc"}}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsAny(b.String(), "\u202e\u009b") || !strings.Contains(b.String(), `\u202e`) {
+		t.Fatalf("status -json %q", b.String())
 	}
 }

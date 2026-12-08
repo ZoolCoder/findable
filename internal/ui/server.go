@@ -16,9 +16,9 @@ import (
 
 	"github.com/zoolcoder/findable/internal/config"
 	"github.com/zoolcoder/findable/internal/engine"
-	"github.com/zoolcoder/findable/internal/plan"
 	"github.com/zoolcoder/toolshell"
 	"github.com/zoolcoder/toolshell/activity"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 //go:embed templates/*.html
