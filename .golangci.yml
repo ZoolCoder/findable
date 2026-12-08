@@ -31,17 +31,6 @@ linters:
 
     depguard:
       rules:
-        # A plan is a list of actions. Planning performs no I/O of its own:
-        # providers read live state, and every write lives in an action's Do.
-        plan-performs-no-io:
-          files:
-            - '**/internal/plan/*.go'
-          deny:
-            - pkg: net/http
-              desc: plan must not perform I/O; providers read live state and hand it in
-            - pkg: os/exec
-              desc: plan must not run processes
-
         # `validate` runs offline: config reads one file and nothing else.
         config-only-reads-config:
           files:

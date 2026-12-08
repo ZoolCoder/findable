@@ -11,12 +11,12 @@ import (
 
 	"github.com/zoolcoder/findable/internal/config"
 	"github.com/zoolcoder/findable/internal/engine"
-	"github.com/zoolcoder/findable/internal/plan"
 	"github.com/zoolcoder/toolshell"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 func printableStatus(st engine.TargetStatus) engine.TargetStatus {
-	st.Summary, st.Error = plan.Printable(st.Summary), plan.Printable(st.Error)
+	st.Summary, st.Error = plan.Line(st.Summary), plan.Line(st.Error)
 	return st
 }
 
@@ -26,11 +26,11 @@ func printableStatus(st engine.TargetStatus) engine.TargetStatus {
 func printableRun(rn run) run {
 	actions := make([]plan.Action, len(rn.Plan.Actions))
 	for i, a := range rn.Plan.Actions {
-		a.Detail = plan.Printable(a.Detail)
+		a.Detail = plan.Line(a.Detail)
 		actions[i] = a
 	}
 	rn.Plan.Actions = actions
-	rn.Err = plan.Printable(rn.Err)
+	rn.Err = plan.Line(rn.Err)
 	rn.Output = strings.Map(func(r rune) rune {
 		if r != '\n' && unicode.IsControl(r) {
 			return -1
@@ -56,7 +56,7 @@ func (s *Server) targets(w http.ResponseWriter, r *http.Request) {
 	p := targetsPage{chrome: s.chrome(r, "targets")}
 	cfg, err := s.config()
 	if err != nil {
-		p.ConfigErr = errors.New(plan.Printable(err.Error()))
+		p.ConfigErr = errors.New(plan.Line(err.Error()))
 		s.render(w, "targets.html", p)
 		return
 	}
@@ -64,7 +64,7 @@ func (s *Server) targets(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	eng, err := engine.New(cfg, s.deps.Providers, nil)
 	if err != nil {
-		p.ConfigErr = errors.New(plan.Printable(err.Error()))
+		p.ConfigErr = errors.New(plan.Line(err.Error()))
 		s.render(w, "targets.html", p)
 		return
 	}

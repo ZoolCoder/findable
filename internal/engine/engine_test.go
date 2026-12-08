@@ -3,12 +3,13 @@ package engine
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/zoolcoder/findable/internal/config"
-	"github.com/zoolcoder/findable/internal/plan"
 	"github.com/zoolcoder/findable/internal/sitetest"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 // stuck accepts every write and changes nothing, so verify must catch it.
@@ -19,6 +20,13 @@ func (stuck) Plan(context.Context, config.Target) ([]plan.Action, error) {
 		Do: func(context.Context) error { return nil }}}, nil
 }
 func (stuck) Status(context.Context, config.Target) (string, error) { return "stuck", nil }
+
+// reads plans nothing, and fails once its context is cancelled, as a live
+// read does.
+type reads struct{}
+
+func (reads) Plan(ctx context.Context, _ config.Target) ([]plan.Action, error) { return nil, ctx.Err() }
+func (reads) Status(context.Context, config.Target) (string, error)            { return "", nil }
 
 // cfg points two targets at the fixture site; b asks apply for llms.txt.
 func cfg(t *testing.T, dir string) config.Config {
@@ -75,5 +83,37 @@ func TestSelectAndMissingProvider(t *testing.T) {
 	}
 	if st := e.Status(context.Background()); st[0].Error == "" {
 		t.Fatalf("status %+v", st)
+	}
+}
+
+func TestApplyStopsBetweenActionsWhenCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ran := 0
+	do := func(context.Context) error {
+		ran++
+		cancel()
+		return nil
+	}
+	var p plan.Plan
+	p.Add(plan.Action{Op: plan.OpCreate, Target: "a", Resource: "1", Do: do},
+		plan.Action{Op: plan.OpCreate, Target: "a", Resource: "2", Do: do})
+	e, _ := New(cfg(t, ""), Providers{}, nil)
+	if err := e.Apply(ctx, p, &bytes.Buffer{}); !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "stopped before CREATE a 2") || ran != 1 {
+		t.Fatalf("apply after Ctrl-C: err %v, %d action(s) ran, want context.Canceled after 1", err, ran)
+	}
+}
+
+func TestApplyCancelledDuringTheVerifySaysSo(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var p plan.Plan
+	p.Add(plan.Action{Op: plan.OpCreate, Target: "a", Resource: "1", Do: func(context.Context) error {
+		cancel()
+		return nil
+	}})
+	c := cfg(t, t.TempDir())
+	c.Targets[0].Provider = "reads"
+	e, _ := New(c, Providers{"reads": reads{}}, []string{"a"})
+	if err := e.Apply(ctx, p, &bytes.Buffer{}); !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "stopped before the verify") {
+		t.Fatalf("apply cancelled in the verify: %v", err)
 	}
 }

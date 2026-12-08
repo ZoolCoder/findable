@@ -10,9 +10,9 @@ import (
 
 	"github.com/zoolcoder/findable/internal/check"
 	"github.com/zoolcoder/findable/internal/config"
-	"github.com/zoolcoder/findable/internal/plan"
 	"github.com/zoolcoder/findable/internal/provider"
 	"github.com/zoolcoder/findable/internal/provider/website"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 // Providers maps a config provider name to its implementation.
@@ -87,12 +87,19 @@ func (e *Engine) Plan(ctx context.Context) (plan.Plan, error) {
 // target still different is a failure too.
 func (e *Engine) Apply(ctx context.Context, p plan.Plan, w io.Writer) error {
 	for _, a := range p.Executable() {
+		// Ctrl-C stops the apply before the next action, not in one.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("stopped before %s %s %s; run plan to see what is left: %w", a.Op, a.Target, a.Resource, err)
+		}
 		if err := a.Do(ctx); err != nil {
 			return fmt.Errorf("%s %s %s: %w", a.Op, a.Target, a.Resource, err)
 		}
 		fmt.Fprintf(w, "done  %s %s %s\n", a.Op, a.Target, a.Resource)
 	}
 	after, err := e.Plan(ctx)
+	if err != nil && ctx.Err() != nil {
+		return fmt.Errorf("applied, but stopped before the verify; run plan to check: %w", ctx.Err())
+	}
 	if err != nil {
 		return fmt.Errorf("verify: %w", err)
 	}

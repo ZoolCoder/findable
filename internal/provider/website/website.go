@@ -22,8 +22,8 @@ import (
 
 	"github.com/zoolcoder/findable/internal/check"
 	"github.com/zoolcoder/findable/internal/config"
-	"github.com/zoolcoder/findable/internal/plan"
 	"github.com/zoolcoder/findable/internal/site"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 // UserAgent identifies findable's crawl, so a site owner can tell it apart.

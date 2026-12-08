@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,7 +9,7 @@ import (
 
 	"github.com/zoolcoder/findable/internal/config"
 	"github.com/zoolcoder/findable/internal/engine"
-	"github.com/zoolcoder/findable/internal/plan"
+	"github.com/zoolcoder/toolshell/plan"
 )
 
 func init() {
@@ -44,7 +43,9 @@ func runAudit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rows := eng.Audit(context.Background())
+	ctx, stop := interruptible()
+	defer stop()
+	rows := eng.Audit(ctx)
 	if *asJSON {
 		err = writeJSON(stdout, rows)
 	} else {
@@ -57,7 +58,7 @@ func runAudit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	// (exit 2), whatever the row order.
 	for _, r := range rows {
 		if r.Error != "" {
-			return fmt.Errorf("target %s: %s", r.Target, plan.Printable(r.Error))
+			return fmt.Errorf("target %s: %s", r.Target, plan.Line(r.Error))
 		}
 	}
 	if *exitCode && hasErrorFinding(rows) {
@@ -81,20 +82,20 @@ func writeAudit(w io.Writer, rows []engine.TargetFindings) error {
 	var b strings.Builder
 	for _, r := range rows {
 		if r.Error != "" {
-			fmt.Fprintf(&b, "== %s: error: %s\n", r.Target, plan.Printable(r.Error))
+			fmt.Fprintf(&b, "== %s: error: %s\n", r.Target, plan.Line(r.Error))
 			continue
 		}
 		fmt.Fprintf(&b, "== %s: %d findings\n", r.Target, len(r.Findings))
 		for _, f := range r.Findings {
-			fmt.Fprintf(&b, "\n%-5s %s  %s\n", f.Severity, f.Check, plan.Printable(f.Message))
-			fmt.Fprintf(&b, "      fix: %s\n", plan.Printable(f.Fix))
+			fmt.Fprintf(&b, "\n%-5s %s  %s\n", f.Severity, f.Check, plan.Line(f.Message))
+			fmt.Fprintf(&b, "      fix: %s\n", plan.Line(f.Fix))
 			const shown = 8
 			for i, p := range f.Pages {
 				if i == shown {
 					fmt.Fprintf(&b, "      ... and %d more (-json lists them all)\n", len(f.Pages)-shown)
 					break
 				}
-				fmt.Fprintf(&b, "      %s\n", plan.Printable(p))
+				fmt.Fprintf(&b, "      %s\n", plan.Line(p))
 			}
 		}
 	}

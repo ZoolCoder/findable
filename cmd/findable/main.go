@@ -11,12 +11,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/zoolcoder/findable/internal/config"
 	"github.com/zoolcoder/findable/internal/engine"
-	"github.com/zoolcoder/findable/internal/plan"
+	"github.com/zoolcoder/toolshell/plan"
+	"github.com/zoolcoder/toolshell/xdg"
 )
 
 const (
@@ -59,7 +59,8 @@ Exit codes:
 
 Flags:
   -config string   config file, or "-" for standard input; default: $` + envConfig + `,
-                   then ./` + name + `.yaml, then ~/.config/` + name + `/` + name + `.yaml
+                   then ./` + name + `.yaml, then $XDG_CONFIG_HOME/` + name + `/` + name + `.yaml
+                   ($XDG_CONFIG_HOME defaults to ~/.config)
   -target value    limit to this target; repeat for several
   -yes             skip the confirmation prompt for deletions
   -exit-code       plan: exit 2 for changes, 3 for manual-only
@@ -71,25 +72,29 @@ func usage() string {
 	return usageHead + strings.Join(optionalUsage, "") + usageTail
 }
 
-// -exit-code's signals, not failures: the plan printed fine.
-var (
-	errDrift      = errors.New("the live state differs from the config")
-	errManualOnly = errors.New("only manual items are outstanding")
-	errCancelled  = errors.New("cancelled")
-)
-
 func main() {
 	err := runCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
-	switch {
-	case err == nil, errors.Is(err, flag.ErrHelp):
-	case errors.Is(err, errDrift), errors.Is(err, errFindings):
-		os.Exit(2)
-	case errors.Is(err, errManualOnly):
-		os.Exit(3)
-	default:
-		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
+	code := exitCode(err)
+	if code == 1 {
+		fmt.Fprintln(os.Stderr, "error:", plan.Clean(err.Error()))
 	}
+	os.Exit(code)
+}
+
+// exitCode is plan.ExitCode plus audit's: 2 for an error finding.
+func exitCode(err error) int {
+	if errors.Is(err, errFindings) {
+		return 2
+	}
+	return plan.ExitCode(err)
+}
+
+// interruptible is ctx cancelled by the first Ctrl-C, so an apply stops
+// between actions; a second Ctrl-C kills the process.
+func interruptible() (context.Context, context.CancelFunc) {
+	ctx, stop := plan.Interruptible(context.Background())
+	context.AfterFunc(ctx, stop)
+	return ctx, stop
 }
 
 type targetList []string
@@ -118,7 +123,7 @@ func runStatus(ctx context.Context, eng *engine.Engine, asJSON bool, stdout io.W
 	}
 	for _, r := range rows {
 		if r.Error != "" {
-			return fmt.Errorf("target %s: %s", r.Target, plan.Printable(r.Error))
+			return fmt.Errorf("target %s: %s", r.Target, plan.Line(r.Error))
 		}
 	}
 	return nil
@@ -146,7 +151,7 @@ func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return run(args, stdin, stdout, stderr)
 		}
 		fmt.Fprint(stderr, usage())
-		return fmt.Errorf("unknown command %q", cmd)
+		return fmt.Errorf("unknown command %q", plan.Line(cmd))
 	}
 
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
@@ -160,7 +165,7 @@ func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	var targets targetList
 	flags.Var(&targets, "target", "limit to this target")
 	if err := flags.Parse(args); err != nil {
-		return err
+		return err // exitCode maps -h to 0
 	}
 	if defaulted && isCommand(flags.Arg(0)) {
 		return fmt.Errorf("put the command first: %s %s [flags], not flags before %s", name, flags.Arg(0), flags.Arg(0))
@@ -180,14 +185,12 @@ func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	// `apply file` checks the plan that was reviewed and not a bigger one.
 	var saved *plan.Saved
 	if file := flags.Arg(0); cmd == "apply" && file != "" {
-		s, err := readSavedPlan(file)
+		s, err := plan.ReadSaved(file)
 		if err != nil {
 			return err
 		}
-		if len(targets) == 0 {
-			targets = s.Targets
-		} else if !slices.Equal(targets, s.Targets) {
-			return fmt.Errorf("this plan was saved for -target %v; apply it with the same selection, or none", s.Targets)
+		if targets, err = s.Scope(targets); err != nil {
+			return err
 		}
 		saved = &s
 	}
@@ -196,7 +199,8 @@ func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	ctx := context.Background()
+	ctx, stop := interruptible()
+	defer stop()
 
 	if cmd == "status" {
 		return runStatus(ctx, eng, *asJSON, stdout)
@@ -207,55 +211,11 @@ func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	if cmd == "plan" {
-		return runPlan(p, targets, *out, *asJSON, *exitCode, stdout, stderr)
+		return plan.RunPlan(p, plan.PlanOptions{JSON: *asJSON, Out: *out, Targets: targets, ExitCode: *exitCode,
+			ApplyCmd: name + " apply"}, stdout, stderr)
 	}
-
-	if saved != nil {
-		if err := saved.Matches(p); err != nil {
-			return err
-		}
-	}
-	if err := p.Write(stdout); err != nil {
-		return err
-	}
-	if len(p.Executable()) == 0 {
-		return nil
-	}
-	if err := confirmDeletes(p, *yes, *path == "-", stdin, stdout); err != nil {
-		return err
-	}
-	fmt.Fprintln(stdout)
-	return eng.Apply(ctx, p, stdout)
-}
-
-func runPlan(p plan.Plan, targets []string, out string, asJSON, exitCode bool, stdout, stderr io.Writer) error {
-	write := p.Write
-	if asJSON {
-		write = p.WriteJSON
-	}
-	if err := write(stdout); err != nil {
-		return err
-	}
-	if out != "" {
-		if err := savePlan(p, targets, out); err != nil {
-			return err
-		}
-		// With -json, stdout is the document; the notice must not break it.
-		notice := stdout
-		if asJSON {
-			notice = stderr
-		}
-		fmt.Fprintf(notice, "\nsaved to %s; apply it with: %s apply %s\n", out, name, out)
-	}
-	if exitCode {
-		switch {
-		case len(p.Executable()) > 0:
-			return errDrift
-		case len(p.Manual()) > 0:
-			return errManualOnly
-		}
-	}
-	return nil
+	return plan.RunApply(ctx, p, plan.ApplyOptions{Saved: saved, Yes: *yes, StdinConfig: *path == "-"},
+		eng.Apply, stdin, stdout)
 }
 
 func writeStatus(w io.Writer, rows []engine.TargetStatus, asJSON bool) error {
@@ -267,81 +227,27 @@ func writeStatus(w io.Writer, rows []engine.TargetStatus, asJSON bool) error {
 		width = max(width, len(r.Target))
 	}
 	for _, r := range rows {
-		line := plan.Printable(r.Summary)
+		line := plan.Line(r.Summary)
 		if r.Error != "" {
-			line = "error: " + plan.Printable(r.Error)
+			line = "error: " + plan.Line(r.Error)
 		}
-		if _, err := fmt.Fprintf(w, "%-*s  %s\n", width, plan.Printable(r.Target), line); err != nil {
+		if _, err := fmt.Fprintf(w, "%-*s  %s\n", width, plan.Line(r.Target), line); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// confirmDeletes guards apply: a plan that deletes needs -yes or a typed yes,
-// and a stdin config leaves no stdin to type on.
-func confirmDeletes(p plan.Plan, yes, configFromStdin bool, stdin io.Reader, stdout io.Writer) error {
-	if !p.Destructive() || yes {
-		return nil
-	}
-	if configFromStdin {
-		return errors.New("this plan deletes things and the config came from stdin; pass -yes to confirm")
-	}
-	if !confirm(stdin, stdout) {
-		return errCancelled
-	}
-	return nil
-}
-
-func confirm(stdin io.Reader, stdout io.Writer) bool {
-	fmt.Fprint(stdout, "\nthis plan deletes things. type yes to continue: ")
-	var answer string
-	if _, err := fmt.Fscanln(stdin, &answer); err != nil {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSpace(answer), "yes")
-}
-
 // findConfig picks the config: the flag, the environment, the working
-// directory, then the user's config directory.
+// directory, then the user's config directory ($XDG_CONFIG_HOME or
+// ~/.config on every platform, not ~/Library on macOS).
 func findConfig(flagValue string) string {
-	if flagValue != "" {
-		return flagValue
+	path, source := xdg.FindConfig(name, envConfig, flagValue)
+	// With no home, xdg falls back to the shared temp directory, where
+	// another user could plant a config; the working directory is the user's.
+	if home, err := os.UserHomeDir(); source == xdg.FromDefault && (err != nil || home == "") &&
+		!filepath.IsAbs(os.Getenv("XDG_CONFIG_HOME")) {
+		return name + ".yaml"
 	}
-	if env := os.Getenv(envConfig); env != "" {
-		return env
-	}
-	local := name + ".yaml"
-	if _, err := os.Stat(local); err == nil {
-		return local
-	}
-	if dir, err := os.UserConfigDir(); err == nil {
-		if home, err := os.UserHomeDir(); err == nil {
-			// ~/.config on every platform: a CLI's config belongs where its
-			// users look, not in ~/Library on macOS.
-			dir = filepath.Join(home, ".config")
-		}
-		return filepath.Join(dir, name, name+".yaml")
-	}
-	return local
-}
-
-func savePlan(p plan.Plan, targets []string, path string) error {
-	// 0600: a plan names paths and resources, which is nobody else's
-	// business on a shared machine.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return fmt.Errorf("save plan: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	return p.Save(f, targets)
-}
-
-func readSavedPlan(path string) (plan.Saved, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return plan.Saved{}, fmt.Errorf("read saved plan: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	return plan.LoadSaved(f)
+	return path
 }
