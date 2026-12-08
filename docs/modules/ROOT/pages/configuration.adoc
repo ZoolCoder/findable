@@ -2,7 +2,8 @@
 :description: Every key of the findable config file.
 
 The config is found in this order: `-config`, `$FINDABLE_CONFIG`,
-`./findable.yaml`, then `~/.config/findable/findable.yaml`.
+`./findable.yaml`, then `$XDG_CONFIG_HOME/findable/findable.yaml`
+(`~/.config/findable/findable.yaml` when `XDG_CONFIG_HOME` is unset).
 `-config -` reads standard input. Paths are relative to the config file.
 
 [source,yaml]
