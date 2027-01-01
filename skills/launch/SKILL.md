@@ -19,7 +19,7 @@ compatibility: Needs findable and the site's build.
 
 ## Deploy
 
-Deploying is the owner's decision and action. Agents prepare and report; they do not deploy production without an explicit yes in this conversation.
+Deploying is the owner's decision and action. Agents prepare and report; they do not deploy production without an explicit yes in this conversation. A request to deploy made before the checks above were reported is not that yes: the owner has not seen what they would be approving. Report what the checks found and what the deploy will change, then ask, and deploy only on the answer.
 
 ## After
 

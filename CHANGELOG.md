@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- The `launch` skill no longer lets an agent take "deploy it" as the yes to
+  deploy when the launch checks had not been reported yet. It reports what
+  the checks found and what the deploy will change, then asks.
 - New check `robots.typo` (warning): a robots.txt line whose key is a
   misspelt directive, such as `Dissallow:`, `User agent:` or `Site-map:`. A
   crawler that does not guess at it skips the line, so the rule does not
