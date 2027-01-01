@@ -35,6 +35,7 @@ Every finding has a check id, a severity, the pages it was seen on and a fix.
 | `schema.website.name` | With a brand set: a locale home page without a WebSite block named for it, which Google reads for the site name in results.
 | `schema.jobposting.*` | Required and recommended fields, a `validThrough` already past (informational: it is one way Google accepts to close a job), JobPosting on a listing page.
 | `schema.breadcrumb.*` | Items and positions.
+| `schema.faq.items` | A `FAQPage` with no `mainEntity`, a question with no `name`, or a question whose `acceptedAnswer` has no `text`. A question named by an `@id` the page does not carry is left alone.
 | `schema.article.author`, `schema.article.dates` | Article, BlogPosting, NewsArticle and the other Article types: an author with a name (warning); `datePublished` present and ISO 8601 (warning); `dateModified` present (information). Who wrote a page and when are signals search engines and AI answers weigh.
 | `about.missing`, `about.people.missing` | No about page (`/about`, `/about-us`, `/team`, `/our-team`, `/company`, `/who-we-are`, `/people`, locale prefix stripped, or any page of `@type` AboutPage); an about page whose structured data names no Person, alone or as the Organization's `founder`, `employee` or `member`. Both informational.
 | `local.*` | No Organization or LocalBusiness anywhere; a business name or phone in the JSON-LD that differs from `business:`.

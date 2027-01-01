@@ -63,6 +63,8 @@ func ld(file, json string) func(map[string]string) {
 	return head(file, `<script type="application/ld+json">`+json+`</script>`)
 }
 
+const shipping = `{"@type":"Question","name":"Do you ship abroad?","acceptedAnswer":{"@type":"Answer","text":"Yes, to the EU."}}`
+
 const job = `{"@context":"https://schema.org","@type":"JobPosting","title":"Welder","description":"Weld.","datePosted":"2026-09-01",
 "hiringOrganization":{"@type":"Organization","name":"Example"},"jobLocation":{"@type":"Place"},
 "baseSalary":{"@type":"MonetaryAmount"},"employmentType":"FULL_TIME","validThrough":"2026-12-31"}`
@@ -381,6 +383,17 @@ func TestChecks(t *testing.T) {
 			want: []string{"schema.jobposting.required"}},
 		{name: "expired JobPosting with a compact zone offset", edit: ld(about, strings.Replace(job, "2026-12-31", "2026-10-01T17:00:00+0000", 1)), want: []string{"schema.jobposting.expired"}},
 		{name: "article dated with a compact zone offset", edit: ld(home, `{"@type":"Article","author":{"@type":"Person","name":"Ana"},"datePublished":"2026-10-23T09:00:00+0000","dateModified":"2026-10-23T09:00:00.000Z"}`)},
+		{name: "FAQPage with no questions", edit: ld(about, `{"@type":"FAQPage"}`), want: []string{"schema.faq.items"}},
+		{name: "FAQ question with no answer text", edit: ld(about, `{"@type":"FAQPage","mainEntity":[`+shipping+`,
+			{"@type":"Question","name":"How long is the warranty?","acceptedAnswer":{"@type":"Answer","text":" "}}]}`), want: []string{"schema.faq.items"}},
+		{name: "FAQ question with no answer", edit: ld(about, `{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How long is the warranty?"}]}`), want: []string{"schema.faq.items"}},
+		{name: "FAQ question with no name", edit: ld(about, `{"@type":"FAQPage","mainEntity":{"@type":"Question","acceptedAnswer":{"@type":"Answer","text":"Two years."}}}`),
+			want: []string{"schema.faq.items"}},
+		{name: "FAQPage with one question written as an object", edit: ld(about, `{"@type":"FAQPage","mainEntity":`+shipping+`}`)},
+		{name: "FAQ questions named by @id", edit: ld(about, `{"@graph":[{"@type":"FAQPage","mainEntity":[{"@id":"#q1"},{"@id":"https://example.org/elsewhere#q"}]},
+			{"@id":"#q1","@type":"Question","name":"Do you ship abroad?","acceptedAnswer":[{"@type":"Answer","text":"Yes, to the EU."}]}]}`)},
+		{name: "FAQ question named by @id with no answer", edit: ld(about, `{"@graph":[{"@type":"FAQPage","mainEntity":[{"@id":"#q1"}]},
+			{"@id":"#q1","@type":"Question","name":"Do you ship abroad?"}]}`), want: []string{"schema.faq.items"}},
 		{name: "breadcrumb positions as strings", edit: ld(about, `{"@type":"BreadcrumbList","itemListElement":[{"position":"1","name":"H","item":"/"},{"position":"2","name":"A"}]}`)},
 		{name: "breadcrumb position that is not a number", edit: ld(about, `{"@type":"BreadcrumbList","itemListElement":[{"position":"first","name":"H"}]}`),
 			want: []string{"schema.breadcrumb.position"}},

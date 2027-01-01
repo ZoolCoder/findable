@@ -66,6 +66,21 @@ func indexByID(ns []node) idIndex {
 	return ids
 }
 
+// resolve follows a reference such as {"@id": "#q1"} to the node it names.
+// known is false for a reference to a node the page does not carry, which
+// says nothing about what that node holds.
+func (ids idIndex) resolve(v any) (n node, known bool) {
+	m, _ := v.(map[string]any)
+	id, ok := m["@id"].(string)
+	if !ok {
+		return m, true
+	}
+	if n, ok := ids[id]; ok {
+		return n, true
+	}
+	return m, len(m) > 1
+}
+
 // named reports whether a property holds at least one thing with a name: a
 // plain name, a Person or Organization, or a reference to one, alone or in a
 // list.

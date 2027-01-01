@@ -166,6 +166,8 @@ func (c *run) schema() {
 				c.jobPosting(p.Path, n, ids)
 			case n.is("BreadcrumbList"):
 				c.breadcrumb(p.Path, n)
+			case n.is("FAQPage"):
+				c.faq(p.Path, n, ids)
 			case n.is("Article"):
 				c.article(p.Path, n, ids)
 			case n.is("LocalBusiness"):
@@ -244,14 +246,46 @@ func parseDeadline(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func (c *run) breadcrumb(path string, n node) {
-	var items []any
-	switch v := n["itemListElement"].(type) {
-	case []any:
-		items = v
-	case map[string]any:
-		items = []any{v}
+// faq checks that a FAQPage marks up questions with their answers: each
+// mainEntity is a Question whose name is the question and whose
+// acceptedAnswer carries the answer in text.
+func (c *run) faq(path string, n node, ids idIndex) {
+	questions := list(n["mainEntity"])
+	if len(questions) == 0 {
+		c.add("schema.faq.items", Warn, path, "FAQPage has no mainEntity, so it marks up no question", "List each question as a Question in mainEntity.")
+		return
 	}
+	for _, v := range questions {
+		q, known := ids.resolve(v)
+		if !known {
+			continue
+		}
+		if !q.has("name") {
+			c.add("schema.faq.items", Warn, path, "a FAQPage question has no name, which is where the question itself goes", "Write the whole question in the Question's name.")
+			return
+		}
+		answers := list(q["acceptedAnswer"])
+		if !slices.ContainsFunc(answers, func(a any) bool { n, known := ids.resolve(a); return !known || n.has("text") }) {
+			c.add("schema.faq.items", Warn, path, fmt.Sprintf("the FAQPage question %q has no answer, so there is nothing to show or quote for it", q.str("name")),
+				"Give the Question an acceptedAnswer of type Answer, with the answer in its text.")
+			return
+		}
+	}
+}
+
+// list reads a JSON-LD value that may be one object or an array of them.
+func list(v any) []any {
+	switch v := v.(type) {
+	case []any:
+		return v
+	case map[string]any:
+		return []any{v}
+	}
+	return nil
+}
+
+func (c *run) breadcrumb(path string, n node) {
+	items := list(n["itemListElement"])
 	if len(items) == 0 {
 		c.add("schema.breadcrumb.items", Warn, path, "BreadcrumbList has no itemListElement", "List each crumb as a ListItem.")
 		return

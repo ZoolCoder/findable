@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `schema.faq.items` (warning): a `FAQPage` block with no
+  `mainEntity`, a question with no `name`, or a question whose
+  `acceptedAnswer` carries no `text`. Such a block marks up a question with
+  nothing to show or quote for it. Questions and answers named by `@id` are
+  followed within the page.
 - New check `links.text.missing` (warning): a link with no text, no image
   `alt`, no SVG `<title>` and no `aria-label` or `title`, typically a link
   around an icon. A search engine reads a link's text to learn what the
