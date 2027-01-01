@@ -111,11 +111,17 @@ func dirSitemap(root *os.Root, base *url.URL, named []string) Sitemap {
 		name := strings.TrimPrefix(loc, "/")
 		if u, err := url.Parse(loc); err == nil && u.Host != "" {
 			if !sameHost(u.Host, base.Host) {
-				return nil, fmt.Errorf("%s is on another host", loc)
+				return nil, errors.New("it is on another host")
 			}
 			name = strings.TrimPrefix(u.Path, "/")
 		}
-		return root.ReadFile(name)
+		b, err := root.ReadFile(name)
+		// collectSitemap names the sitemap, quoted; the path error would
+		// repeat it as written.
+		if pathErr := (*fs.PathError)(nil); errors.As(err, &pathErr) {
+			err = pathErr.Err
+		}
+		return b, err
 	})
 }
 
@@ -154,14 +160,14 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 		if err != nil {
 			missing := errors.Is(err, errNotFound) || errors.Is(err, fs.ErrNotExist)
 			if !optional || !missing || !slices.Contains(roots, loc) {
-				errs = append(errs, fmt.Errorf("%s: %w", loc, err))
+				errs = append(errs, fmt.Errorf("%q: %w", loc, err))
 			}
 			continue
 		}
 		sm.Found = true
 		urls, children, badDates, err := parseSitemap(b)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", loc, err))
+			errs = append(errs, fmt.Errorf("%q: %w", loc, err))
 			continue
 		}
 		sm.BadDates = append(sm.BadDates, badDates...)

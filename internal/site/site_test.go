@@ -519,6 +519,28 @@ func TestHostileInputIsBounded(t *testing.T) {
 	}
 }
 
+// TestSitemapErrorQuotesItsAddress covers a robots.txt that names a sitemap
+// with terminal control characters in its address.
+func TestSitemapErrorQuotesItsAddress(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"index.html": sitetest.Page("/", "Home", "Home page"),
+		"robots.txt": "User-agent: *\nAllow: /\nSitemap: https://evil.example/s.xml\x1b[31mRED\nSitemap: /gone\x1b[31m.xml\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, _ := url.Parse("https://example.com")
+	s, err := LoadDir(dir, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Sitemap.Err == "" || strings.Contains(s.Sitemap.Err, "\x1b") {
+		t.Errorf("the sitemap error carries a raw control character: %q", s.Sitemap.Err)
+	}
+}
+
 func TestSitemapEncoding(t *testing.T) {
 	latin1 := "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><urlset><url><loc>https://example.com/caf\xe9</loc></url></urlset>"
 	urls, _, _, err := parseSitemap([]byte(latin1))
