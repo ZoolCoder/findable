@@ -493,6 +493,22 @@ func TestSitemapLastmod(t *testing.T) {
 	}
 }
 
+func TestCountWordsInUnspacedScripts(t *testing.T) {
+	for text, want := range map[string]int{
+		"":                  0,
+		"three plain words": 3,
+		"我们为各种规模的车间制造小部件":    8,
+		"ワークショップ向けのウィジェット":   8,
+		"Widgets 小部件 for 车间": 5,
+		"เราผลิตวิดเจ็ต":     7,
+		"한국어 문장은 띄어 씁니다":     4,
+	} {
+		if got := countWords(text); got != want {
+			t.Errorf("%q: %d words, want %d", text, got, want)
+		}
+	}
+}
+
 func TestSitemapEncoding(t *testing.T) {
 	latin1 := "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><urlset><url><loc>https://example.com/caf\xe9</loc></url></urlset>"
 	urls, _, _, err := parseSitemap([]byte(latin1))

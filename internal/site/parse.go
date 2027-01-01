@@ -5,6 +5,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -69,7 +70,7 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 		}
 	}
 	if n.Type == html.TextNode && inBody {
-		w.page.Words += len(strings.Fields(n.Data))
+		w.page.Words += countWords(n.Data)
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		w.walk(c, inHead, inBody)
@@ -141,6 +142,26 @@ func attrOK(n *html.Node, key string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// unspaced are the scripts written without spaces between words.
+var unspaced = []*unicode.RangeTable{unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai}
+
+// countWords counts the words of a text. Chinese, Japanese and Thai put no
+// space between words, so a run of their characters counts as one word for
+// every two characters, about the length of a word in those languages.
+func countWords(s string) int {
+	words := 0
+	for _, field := range strings.Fields(s) {
+		chars := 0
+		for _, r := range field {
+			if unicode.In(r, unspaced...) {
+				chars++
+			}
+		}
+		words += max(1, (chars+1)/2)
+	}
+	return words
 }
 
 // heading is the text of a heading, or the alt text of its image when it

@@ -6,6 +6,10 @@ here with what to edit.
 
 ## Unreleased
 
+- `content.thin` counts words in Chinese, Japanese and Thai. These are
+  written without spaces, so a whole paragraph counted as one word and every
+  page in those languages was reported as thin. A run of their characters
+  now counts as one word for every two characters.
 - A sitemap declared as `ISO-8859-1` or `US-ASCII` is read. It was
   `sitemap.invalid` with a message about Go's XML decoder. Any other
   encoding is still `sitemap.invalid`, and the message now says that a
