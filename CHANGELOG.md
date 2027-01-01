@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `schema.product.fields` (warning): a `Product` with no `name`,
+  with none of `offers`, `review` and `aggregateRating` (Google shows a
+  product result only with one of them), or with an offer that names no
+  price. A price of 0 counts; an offer named by an `@id` the page does not
+  carry is left alone.
 - New check `content.mixed` (warning): a page of an `https` site that loads
   a script, stylesheet, frame, image or media file over `http://`. A browser
   blocks such a script, stylesheet or frame and upgrades or drops an image,

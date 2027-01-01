@@ -168,6 +168,8 @@ func (c *run) schema() {
 				c.breadcrumb(p.Path, n)
 			case n.is("FAQPage"):
 				c.faq(p.Path, n, ids)
+			case n.is("Product"):
+				c.product(p.Path, n, ids)
 			case n.is("Article"):
 				c.article(p.Path, n, ids)
 			case n.is("LocalBusiness"):
@@ -268,6 +270,29 @@ func (c *run) faq(path string, n node, ids idIndex) {
 		if !slices.ContainsFunc(answers, func(a any) bool { n, known := ids.resolve(a); return !known || n.has("text") }) {
 			c.add("schema.faq.items", Warn, path, fmt.Sprintf("the FAQPage question %q has no answer, so there is nothing to show or quote for it", q.str("name")),
 				"Give the Question an acceptedAnswer of type Answer, with the answer in its text.")
+			return
+		}
+	}
+}
+
+// product follows Google's product snippet rules: a name, and an offer, a
+// review or a rating. An offer needs a price, which may be 0.
+func (c *run) product(path string, n node, ids idIndex) {
+	const check = "schema.product.fields"
+	if !n.has("name") {
+		c.add(check, Warn, path, "a Product has no name", "Add name to the Product block.")
+		return
+	}
+	if !n.has("offers") && !n.has("review") && !n.has("aggregateRating") {
+		c.add(check, Warn, path, fmt.Sprintf("the Product %q has no offers, review or aggregateRating, and Google shows a product result only with one of them", n.str("name")),
+			"Add offers with the price and its currency, or the reviews and the rating the page shows.")
+		return
+	}
+	for _, v := range list(n["offers"]) {
+		o, known := ids.resolve(v)
+		if known && !o.has("price") && !o.has("priceSpecification") && !o.has("lowPrice") {
+			c.add(check, Warn, path, fmt.Sprintf("an offer of the Product %q names no price, so the result shows none", n.str("name")),
+				"Give the Offer a price and a priceCurrency; an AggregateOffer takes lowPrice.")
 			return
 		}
 	}
