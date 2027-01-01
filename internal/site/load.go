@@ -475,7 +475,7 @@ func (c Crawler) page(ctx context.Context, f fetch, rules Robots) fetched {
 		return r
 	}
 	page.Served = escapeControls(resp.Request.URL.Path)
-	page.XRobots = resp.Header.Get("X-Robots-Tag")
+	page.XRobots = robotsHeader(resp.Header.Values("X-Robots-Tag"))
 	served := *resp.Request.URL
 	served.Fragment = ""
 	page.URL = served.String()

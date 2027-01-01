@@ -215,6 +215,7 @@ func TestChecks(t *testing.T) {
 			want: []string{"social.og.image"}},
 		{name: "protocol-relative og:image", edit: replace(home, `<meta property="og:image" content="https://example.com/og.jpg">`, `<meta property="og:image" content="//cdn.example.com/og.jpg">`),
 			want: []string{"social.og.image"}},
+		{name: "noindex for Bing only", edit: head(about, `<meta name="bingbot" content="noindex">`), want: []string{"index.noindex", "index.noindex.listed"}},
 		{name: "no viewport", edit: replace(about, `<meta name="viewport" content="width=device-width, initial-scale=1">`, ""), want: []string{"meta.viewport.missing"},
 			pages: map[string][]string{"meta.viewport.missing": {"/about"}}},
 		{name: "empty viewport", edit: replace(about, `content="width=device-width, initial-scale=1"`, `content=""`), want: []string{"meta.viewport.missing"}},

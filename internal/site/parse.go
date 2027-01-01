@@ -79,7 +79,7 @@ func (w *walker) meta(n *html.Node) {
 		w.page.Description = content
 	case name == "viewport":
 		w.page.Viewport = content
-	case name == "robots" || name == "googlebot":
+	case name == "robots" || name == "googlebot" || name == "bingbot":
 		w.page.MetaRobots = strings.Trim(w.page.MetaRobots+","+content, ",")
 	case strings.HasPrefix(prop, "og:"):
 		w.page.OG[prop] = content

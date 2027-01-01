@@ -77,7 +77,8 @@ type Page struct {
 	// Served is the path as the server serves it, "/blog/post/" for
 	// blog/post/index.html: relative links resolve against it, not Path.
 	Served string
-	// XRobots is the X-Robots-Tag response header; empty for a directory read.
+	// XRobots is what the X-Robots-Tag response headers tell Google, Bing or
+	// every crawler; empty for a directory read.
 	XRobots string
 	// URL is the exact address the page answered 200 at, after any
 	// redirects; empty for a directory read.
@@ -122,6 +123,24 @@ func (p Page) Nosnippet() bool {
 		}
 	}
 	return false
+}
+
+// robotsHeader joins the X-Robots-Tag values that apply to search. A value
+// may open with a user agent ("otherbot: noindex"): one that names a crawler
+// other than Googlebot or Bingbot says nothing about search.
+func robotsHeader(values []string) string {
+	var keep []string
+	for _, v := range values {
+		agent, rest, scoped := strings.Cut(v, ":")
+		agent = strings.ToLower(strings.TrimSpace(agent))
+		switch {
+		case !scoped, strings.ContainsAny(agent, ", "), strings.HasPrefix(agent, "max-"), agent == "unavailable_after":
+			keep = append(keep, strings.TrimSpace(v))
+		case agent == "googlebot" || agent == "bingbot":
+			keep = append(keep, strings.TrimSpace(rest))
+		}
+	}
+	return strings.Join(keep, ", ")
 }
 
 func hasDirective(v, d string) bool {

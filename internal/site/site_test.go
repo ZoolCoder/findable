@@ -64,6 +64,31 @@ func TestNoindexFromHeader(t *testing.T) {
 	}
 }
 
+func TestRobotsHeader(t *testing.T) {
+	for _, c := range []struct {
+		values []string
+		want   string
+	}{
+		{nil, ""},
+		{[]string{"nofollow", "noindex"}, "nofollow, noindex"},
+		{[]string{"otherbot: noindex, nofollow"}, ""},
+		{[]string{"otherbot: noindex", "Googlebot: nofollow", "BingBot : noarchive"}, "nofollow, noarchive"},
+		{[]string{"max-snippet:0"}, "max-snippet:0"},
+		{[]string{"noindex, max-snippet:0"}, "noindex, max-snippet:0"},
+		{[]string{"unavailable_after: 25 Jun 2030 15:00:00 PST"}, "unavailable_after: 25 Jun 2030 15:00:00 PST"},
+	} {
+		if got := robotsHeader(c.values); got != c.want {
+			t.Errorf("%q: %q, want %q", c.values, got, c.want)
+		}
+	}
+	if !(Page{XRobots: robotsHeader([]string{"nofollow", "noindex"})}).Noindex() {
+		t.Error("a noindex in the second X-Robots-Tag header is not read")
+	}
+	if (Page{XRobots: robotsHeader([]string{"otherbot: noindex"})}).Noindex() {
+		t.Error("a noindex for another crawler counts as noindex for search")
+	}
+}
+
 func TestNosnippet(t *testing.T) {
 	for _, c := range []struct {
 		page Page
@@ -199,7 +224,8 @@ func TestCrawl(t *testing.T) {
 			_, _ = w.Write([]byte(sitetest.Page("/", "Home", "Home page")))
 		case "/b":
 			w.Header().Set("Content-Type", "text/html")
-			w.Header().Set("X-Robots-Tag", "noindex")
+			w.Header().Add("X-Robots-Tag", "otherbot: none")
+			w.Header().Add("X-Robots-Tag", "noindex")
 			_, _ = w.Write([]byte(sitetest.Page("/b", "B", "B page")))
 		default:
 			// A single-page app: every unknown path answers its shell.

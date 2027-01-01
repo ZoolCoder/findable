@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- A live crawl read only the first `X-Robots-Tag` header, so a `noindex` in a
+  second one was missed, and a value for another crawler (`otherbot: noindex`)
+  counted as noindex for search. Every header is read now, and a value that
+  names a crawler other than Googlebot or Bingbot is left out.
+  `<meta name="bingbot">` is read like `<meta name="googlebot">`.
 - The AI crawler list gains the tokens Mistral, Amazon, Meta and DuckDuckGo
   document: DuckAssistBot, MistralAI-Index, Amzn-SearchBot and Meta-WebIndexer
   as `search`; MistralAI-User, Amzn-User and Meta-ExternalFetcher as `user`;
