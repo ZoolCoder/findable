@@ -26,7 +26,7 @@ func (c *run) redirects() {
 		if !ok {
 			continue
 		}
-		if !sameURL(u, p.URL) {
+		if !samePage(u, p.URL) {
 			c.add("sitemap.url.redirect", Error, p.Path, "the sitemap lists URLs that redirect",
 				fmt.Sprintf("List each page at the URL it answers 200 at, e.g. %s, not %s%s.", p.URL, u, codes(p.Redirects)))
 		}
@@ -49,7 +49,7 @@ func (c *run) redirects() {
 		}
 		if p.Canonical != "" {
 			// A canonical on another scheme or host is meta.canonical.host already.
-			if canon := absURL(p.URL, p.Canonical); !sameURL(canon, p.URL) && c.onBase(canon) {
+			if canon := absURL(p.URL, p.Canonical); !samePage(canon, p.URL) && c.onBase(canon) {
 				c.add("meta.canonical.redirect", Error, p.Path, "the canonical is not the URL the page answers at",
 					fmt.Sprintf("Name the URL each page answers at as its canonical, e.g. %s, not %s; or serve the page at the canonical without a redirect.", p.URL, canon))
 			}
@@ -127,7 +127,7 @@ func (c *run) redirected(p site.Page, href string) (from, to string, ok bool) {
 		return "", "", false
 	}
 	u.RawQuery = ""
-	return u.String(), target.URL, !sameURL(u.String(), target.URL)
+	return u.String(), target.URL, !samePage(u.String(), target.URL)
 }
 
 // served is the crawled page a URL names, when the crawl read it.
@@ -150,9 +150,13 @@ func absURL(base, href string) string {
 	return u.String()
 }
 
-// sameURL compares two URLs as a server tells them apart: scheme, host, path
-// with its trailing slash, and query. An empty path is the root.
-func sameURL(a, b string) bool {
+// samePage reports whether two URLs name one page at one address, as a
+// server tells them apart: scheme, host and path with its trailing slash. An
+// empty path is the root. The query does not count: a crawl reads each path
+// once, so the URL a page answered at carries the query of the first address
+// that named it, and a second sitemap entry, a link or a canonical with
+// another query is not a redirect.
+func samePage(a, b string) bool {
 	ua, errA := url.Parse(a)
 	ub, errB := url.Parse(b)
 	if errA != nil || errB != nil {
@@ -163,7 +167,7 @@ func sameURL(a, b string) bool {
 		if p == "" {
 			p = "/"
 		}
-		return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + p + "?" + u.RawQuery
+		return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + p
 	}
 	return key(ua) == key(ub)
 }

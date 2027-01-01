@@ -457,6 +457,37 @@ func TestRedirectFindings(t *testing.T) {
 	}
 }
 
+// TestQueryVariantsAreNotRedirects checks a page the sitemap lists under
+// two query strings: the crawl reads the path once, and the other entry,
+// a link with a query and a canonical without one are not redirects.
+func TestQueryVariantsAreNotRedirects(t *testing.T) {
+	base, _ := url.Parse(sitetest.Base)
+	list := sitetest.Base + "/list"
+	s := site.Site{Base: base, Live: true,
+		Pages: []site.Page{
+			{Path: "/", URL: sitetest.Base + "/", Title: "Home", Canonical: sitetest.Base + "/", Links: []string{"/list?page=2"}},
+			{Path: "/list", URL: list + "?page=1", Title: "List", Canonical: list, Links: []string{"/"}},
+		},
+		Sitemap: site.Sitemap{Found: true, URLs: []string{sitetest.Base + "/", list + "?page=1", list + "?page=2"}}}
+	redirects := func() (ids []string) {
+		for _, f := range Run(s, target()) {
+			if strings.Contains(f.Check, "redirect") {
+				ids = append(ids, f.Check)
+			}
+		}
+		return ids
+	}
+	if got := redirects(); len(got) != 0 {
+		t.Errorf("query variants reported as %v", got)
+	}
+
+	// The entry the crawl asked for answered somewhere else: still a redirect.
+	s.Pages[1].URL, s.Pages[1].Redirects = list+"/", []int{301}
+	if got := redirects(); !slices.Contains(got, "sitemap.url.redirect") {
+		t.Errorf("a redirecting entry with a query gave %v", got)
+	}
+}
+
 // TestLiveCrawlFindings checks what only a live crawl reports: sitemap URLs
 // that did not answer with their page, and the parts the crawl could not read.
 func TestLiveCrawlFindings(t *testing.T) {

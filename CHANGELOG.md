@@ -6,6 +6,13 @@ here with what to edit.
 
 ## Unreleased
 
+- A page the sitemap lists under more than one query string, such as
+  `/list?page=1` and `/list?page=2`, is no longer reported as
+  `sitemap.url.redirect`. A crawl reads each path once, so the second
+  entry was compared with the address of the first. For the same reason a
+  link with a query gave `links.redirect` and a canonical without one gave
+  `meta.canonical.redirect`. The three checks now compare scheme, host and
+  path, and leave the query out.
 - A link to a file the site holds is not a broken link. Only a short list
   of extensions counted as files, so a link to a `.docx`, an `.ics` or an
   `.rss` feed that is in the build was reported as `links.broken`, and on a
