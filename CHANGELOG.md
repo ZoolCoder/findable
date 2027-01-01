@@ -6,6 +6,14 @@ here with what to edit.
 
 ## Unreleased
 
+- The AI crawler list gains the tokens Mistral, Amazon, Meta and DuckDuckGo
+  document: DuckAssistBot, MistralAI-Index, Amzn-SearchBot and Meta-WebIndexer
+  as `search`; MistralAI-User, Amzn-User and Meta-ExternalFetcher as `user`;
+  MistralAI-Training and Amazonbot as `training`. With a kind set to `block`,
+  the next `plan` shows the managed robots.txt block growing by these agents,
+  and `ai.crawler.allowed` reports them until it is applied. With a kind set
+  to `allow`, a robots.txt that already blocks one of them now reports
+  `ai.crawler.blocked`.
 - New checks. `index.blocked` (warning): a page that asks to be indexed and
   that robots.txt keeps Googlebot or Bingbot off. `index.nosnippet`
   (information): an indexable page with `nosnippet` or `max-snippet:0`.

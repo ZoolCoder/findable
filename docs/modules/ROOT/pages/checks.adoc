@@ -45,10 +45,16 @@ Every finding has a check id, a severity, the pages it was seen on and a fix.
 |===
 | Kind | User agents
 
-| `search` | OAI-SearchBot, Claude-SearchBot, PerplexityBot
-| `user` | ChatGPT-User, Claude-User, Perplexity-User
-| `training` | GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, Bytespider
+| `search` | OAI-SearchBot, Claude-SearchBot, PerplexityBot, DuckAssistBot, MistralAI-Index, Amzn-SearchBot, Meta-WebIndexer
+| `user` | ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User, Amzn-User, Meta-ExternalFetcher
+| `training` | GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, Bytespider, MistralAI-Training, Amazonbot
 |===
+
+A user agent is in the table only when its vendor documents it as a robots.txt
+token and says what it does with a page. Amazon says Amazonbot "may be used to
+train Amazon AI models", so it counts as `training`. Amazon and Meta say their
+`user` agents (Amzn-User, Meta-ExternalFetcher) may not follow robots.txt, so a
+block for those is a request they can ignore.
 
 robots.txt is read as RFC 9309 says: a group naming the agent replaces the `*`
 group, and the longest matching rule wins.

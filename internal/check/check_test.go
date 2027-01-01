@@ -222,6 +222,9 @@ func TestChecks(t *testing.T) {
 		{name: "AI search crawler blocked against policy", edit: func(f map[string]string) {
 			f["robots.txt"] = sitetest.Robots + "\nUser-agent: OAI-SearchBot\nDisallow: /\n"
 		}, want: []string{"ai.crawler.blocked"}},
+		{name: "a newer vendor's search crawler blocked against policy", edit: func(f map[string]string) {
+			f["robots.txt"] = sitetest.Robots + "\nUser-agent: amzn-searchbot\nUser-agent: DuckAssistBot\nDisallow: /\n"
+		}, want: []string{"ai.crawler.blocked"}},
 		{name: "training crawlers let in against policy", target: func(t *config.Target) { t.AICrawlers.Training = "block" }, want: []string{"ai.crawler.allowed"}},
 		{name: "no llms.txt and none configured", target: func(t *config.Target) { t.LLMsTxt = nil }, want: []string{"ai.llms.missing"}},
 		{name: "llms.txt present, no llms-full.txt, full not set", edit: func(f map[string]string) { f["llms.txt"] = "# Example\n" }, want: []string{"ai.llms.full.missing"}},
@@ -452,6 +455,26 @@ func TestLiveCrawlFindings(t *testing.T) {
 	}
 	if !slices.Contains(got["crawl.skipped"].Pages, "/private") || got["crawl.truncated"].Severity != Info {
 		t.Errorf("crawl findings %+v %+v", got["crawl.skipped"], got["crawl.truncated"])
+	}
+}
+
+// A token in two kinds would be allowed by one policy and blocked by another.
+func TestCrawlersBelongToOneKind(t *testing.T) {
+	kindOf := map[string]string{}
+	for _, kind := range Kinds {
+		if len(Crawlers[kind]) == 0 {
+			t.Errorf("no crawlers of kind %s", kind)
+		}
+		for _, agent := range Crawlers[kind] {
+			key := strings.ToLower(agent)
+			if other, ok := kindOf[key]; ok {
+				t.Errorf("%s is listed as %s and as %s", agent, other, kind)
+			}
+			kindOf[key] = kind
+		}
+	}
+	if len(Crawlers) != len(Kinds) {
+		t.Errorf("Crawlers has %d kinds, Kinds has %d", len(Crawlers), len(Kinds))
 	}
 }
 

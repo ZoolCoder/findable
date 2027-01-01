@@ -13,9 +13,9 @@ Three kinds of AI crawler, from each vendor's documentation:
 
 | Kind | Agents | Blocking it means |
 |---|---|---|
-| search | OAI-SearchBot, Claude-SearchBot, PerplexityBot | the site cannot be cited in those AI answers |
-| user | ChatGPT-User, Claude-User, Perplexity-User | an assistant cannot open the page when a person asks it to |
-| training | GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, Bytespider | content is not used to train future models; no direct effect on citations |
+| search | OAI-SearchBot, Claude-SearchBot, PerplexityBot, DuckAssistBot, MistralAI-Index, Amzn-SearchBot, Meta-WebIndexer | the site cannot be cited in those AI answers |
+| user | ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User, Amzn-User, Meta-ExternalFetcher | an assistant cannot open the page when a person asks it to (Amazon and Meta say theirs may not follow robots.txt) |
+| training | GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, Bytespider, MistralAI-Training, Amazonbot | content is not used to train future models; no direct effect on citations |
 
 - Google AI Overviews and AI Mode use Googlebot. Blocking Google-Extended does not remove a site from them, and blocking Googlebot removes it from Search.
 - Bing powers Copilot and part of ChatGPT search. Verify the site in Bing Webmaster Tools.

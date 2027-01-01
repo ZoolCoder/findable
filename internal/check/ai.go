@@ -12,11 +12,13 @@ import (
 // can cite the site. User agents fetch a page because a person asked an
 // assistant to read it. Training crawlers collect model training data;
 // Google-Extended controls Gemini training and grounding and does not touch
-// Google Search.
+// Google Search. A token is listed only when its vendor documents it as a
+// robots.txt user agent and says which of the three it is. Amazon and Meta
+// say their user agents may not follow robots.txt.
 var Crawlers = map[string][]string{
-	"search":   {"OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"},
-	"user":     {"ChatGPT-User", "Claude-User", "Perplexity-User"},
-	"training": {"GPTBot", "ClaudeBot", "CCBot", "Google-Extended", "Applebot-Extended", "Meta-ExternalAgent", "Bytespider"},
+	"search":   {"OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "DuckAssistBot", "MistralAI-Index", "Amzn-SearchBot", "Meta-WebIndexer"},
+	"user":     {"ChatGPT-User", "Claude-User", "Perplexity-User", "MistralAI-User", "Amzn-User", "Meta-ExternalFetcher"},
+	"training": {"GPTBot", "ClaudeBot", "CCBot", "Google-Extended", "Applebot-Extended", "Meta-ExternalAgent", "Bytespider", "MistralAI-Training", "Amazonbot"},
 }
 
 // Kinds is Crawlers' keys in a stable order.
