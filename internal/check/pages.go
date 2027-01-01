@@ -340,6 +340,9 @@ func (c *run) hreflang() {
 		if !c.alternate(p, own, p.Path) {
 			c.add("hreflang.self", Warn, p.Path, "the page's own language ("+own+") does not point back at it", "Each page lists itself among its alternates.")
 		}
+		// back is whether a page lists p among its alternates. Many codes
+		// may lead to one page, which is asked once.
+		back := map[string]bool{}
 		for code, href := range p.Hreflang {
 			if code != "x-default" && !validLang(code) {
 				c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %q is not a language code", code), "Use an ISO 639-1 language, optionally with a script and a region: en, pt-br, zh-hant-tw.")
@@ -349,7 +352,12 @@ func (c *run) hreflang() {
 			if !ok || other.Path == p.Path || code == "x-default" {
 				continue
 			}
-			if !c.alternate(other, own, p.Path) {
+			linked, asked := back[other.Path]
+			if !asked {
+				linked = c.alternate(other, own, p.Path)
+				back[other.Path] = linked
+			}
+			if !linked {
 				c.add("hreflang.reciprocal", Warn, p.Path, "an alternate does not link back", other.Path+" must list "+p.Path+" as hreflang=\""+own+"\"; Google ignores one-way pairs.")
 			}
 		}
