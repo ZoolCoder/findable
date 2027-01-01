@@ -52,7 +52,7 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 		case atom.Style, atom.Noscript, atom.Template:
 			return
 		case atom.H1:
-			w.page.H1 = append(w.page.H1, text(n))
+			w.page.H1 = append(w.page.H1, heading(n))
 		case atom.Img:
 			if _, ok := attrOK(n, "alt"); !ok && attr(n, "role") != "presentation" && attr(n, "aria-hidden") != "true" {
 				w.page.ImagesNoAlt++
@@ -136,6 +136,26 @@ func attrOK(n *html.Node, key string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// heading is the text of a heading, or the alt text of its image when it
+// holds a logo and no words.
+func heading(n *html.Node) string {
+	if s := text(n); s != "" {
+		return s
+	}
+	var alt string
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && n.DataAtom == atom.Img && alt == "" {
+			alt = strings.TrimSpace(attr(n, "alt"))
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	return alt
 }
 
 // text is the node's text content with its whitespace collapsed.

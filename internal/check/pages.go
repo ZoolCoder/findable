@@ -46,10 +46,12 @@ func (c *run) meta() {
 		case n < descMin:
 			c.add("meta.description.length", Info, p.Path, fmt.Sprintf("the description is under %d characters", descMin), "Say what the page offers and who it is for.")
 		}
-		switch len(p.H1) {
-		case 0:
+		switch {
+		case len(p.H1) == 0:
 			c.add("meta.h1.missing", Warn, p.Path, "the page has no <h1>", "Give the page one visible <h1> that states its subject.")
-		case 1:
+		case !slices.ContainsFunc(p.H1, func(h string) bool { return h != "" }):
+			c.add("meta.h1.missing", Warn, p.Path, "the page's <h1> is empty", "Put the page's subject in the <h1>, as text or as the alt text of its image.")
+		case len(p.H1) == 1:
 		default:
 			c.add("meta.h1.multiple", Info, p.Path, "the page has more than one <h1>", "Keep one <h1>; make the rest <h2>.")
 		}

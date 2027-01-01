@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- `meta.h1.missing` also reports an `<h1>` with nothing in it, which passed
+  as a heading before. An `<h1>` that holds only an image counts by the
+  image's alt text.
 - The structured data checks read JSON-LD the way sites write it, and five
   false findings are gone:
   - a JobPosting whose `hiringOrganization` is an `@id` reference to an
