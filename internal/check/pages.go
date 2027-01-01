@@ -109,7 +109,7 @@ func (c *run) canonical(p site.Page) {
 	case p.Canonical == "":
 		c.add("meta.canonical.missing", Warn, p.Path, "the page names no canonical URL", `Add <link rel="canonical" href="`+c.site.URL(p.Path)+`">.`)
 		return
-	case !strings.HasPrefix(p.Canonical, "http"):
+	case !strings.HasPrefix(strings.ToLower(p.Canonical), "http"):
 		c.add("meta.canonical.relative", Warn, p.Path, "the canonical URL is relative", "Write the canonical as an absolute URL on the public host.")
 		return
 	}
@@ -118,7 +118,8 @@ func (c *run) canonical(p site.Page) {
 		c.add("meta.canonical.host", Error, p.Path, "the canonical URL does not parse", "Fix the canonical URL.")
 		return
 	}
-	if u.Host != c.site.Base.Host || u.Scheme != c.site.Base.Scheme {
+	// url.Parse lower-cases the scheme; a host reads the same in any case.
+	if !strings.EqualFold(u.Host, c.site.Base.Host) || u.Scheme != c.site.Base.Scheme {
 		c.add("meta.canonical.host", Error, p.Path, fmt.Sprintf("the canonical points at %s://%s, not %s", u.Scheme, u.Host, c.site.Base),
 			"Build with the public origin, so every canonical names it. A preview host must not be canonical.")
 	}

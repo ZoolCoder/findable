@@ -74,7 +74,7 @@ func (c *run) redirects() {
 // onBase reports whether u has the scheme and host the site is audited at.
 func (c *run) onBase(u string) bool {
 	parsed, err := url.Parse(u)
-	return err == nil && parsed.Host == c.site.Base.Host && parsed.Scheme == c.site.Base.Scheme
+	return err == nil && strings.EqualFold(parsed.Host, c.site.Base.Host) && parsed.Scheme == c.site.Base.Scheme
 }
 
 // canonicalTargets checks a canonical that names another page: that page must

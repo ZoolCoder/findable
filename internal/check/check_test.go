@@ -157,6 +157,7 @@ func TestChecks(t *testing.T) {
 		{name: "preview limits written with a space are not noindex", edit: head(about, `<meta name="robots" content="index, follow, max-image-preview: none, max-video-preview: -1">`)},
 		{name: "max-snippet: 0 written with a space", edit: head(about, `<meta name="robots" content="max-snippet: 0">`), want: []string{"index.nosnippet"}},
 		{name: "robots none", edit: head(about, `<meta name="robots" content="NONE">`), want: []string{"index.noindex", "index.noindex.listed"}},
+		{name: "canonical with the host in capitals", edit: replace(about, `rel="canonical" href="https://example.com/about"`, `rel="canonical" href="HTTPS://Example.COM/about"`)},
 		{name: "stray noindex", edit: head(about, `<meta name="robots" content="noindex">`), want: []string{"index.noindex", "index.noindex.listed"}},
 		{name: "intended noindex still in the sitemap", edit: head(about, `<meta name="robots" content="noindex">`),
 			target: func(t *config.Target) { t.Noindex = []string{"/about"} }, want: []string{"index.noindex.listed"}},

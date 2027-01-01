@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- A canonical that writes the site's host in capitals,
+  `https://Example.com/about`, is no longer `meta.canonical.host`: a host
+  name reads the same in any case.
 - A robots rule written with a space after its colon is read as one rule.
   `max-image-preview: none` was taken for `none` and the page reported as
   `index.noindex`, an error, and `max-snippet: 0` was not `index.nosnippet`.
