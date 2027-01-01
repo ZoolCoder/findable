@@ -601,6 +601,19 @@ func TestCollectSitemapQueueIsBounded(t *testing.T) {
 	}
 }
 
+// TestRobotsMetaTagsAreJoined: a page may carry several robots meta tags,
+// and a comma at the edge of one adds no empty rule between them.
+func TestRobotsMetaTagsAreJoined(t *testing.T) {
+	page := `<html><head><meta name="robots" content="noindex,"><meta name="googlebot" content=",nofollow"><meta name="robots" content=","></head><body></body></html>`
+	p, err := Parse(strings.NewReader(page), "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.MetaRobots != "noindex,nofollow" {
+		t.Errorf("robots %q, want %q", p.MetaRobots, "noindex,nofollow")
+	}
+}
+
 // TestClipCutsAtACharacter covers the cut of a long heading: it ends on a
 // whole character, and bytes that are no character at all are still kept.
 func TestClipCutsAtACharacter(t *testing.T) {

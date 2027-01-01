@@ -21,6 +21,7 @@ func Parse(r io.Reader, path string) (Page, error) {
 	p := Page{Path: path, Hreflang: map[string]string{}, OG: map[string]string{}}
 	w := walker{page: &p, seen: map[*[]string]map[string]bool{}}
 	w.walk(doc, false, false)
+	p.MetaRobots = strings.Join(w.robots, ",")
 	p.Text = bodyText(doc)
 	return p, nil
 }
@@ -32,6 +33,9 @@ type walker struct {
 	page *Page
 	// seen is what distinct has put in each list.
 	seen map[*[]string]map[string]bool
+	// robots is the content of each robots meta tag, joined once at the
+	// end: a page may carry a hundred thousand of them.
+	robots []string
 }
 
 func (w *walker) walk(n *html.Node, inHead, inBody bool) {
@@ -113,7 +117,9 @@ func (w *walker) meta(n *html.Node) {
 	case name == "viewport":
 		w.page.Viewport = content
 	case name == "robots" || name == "googlebot" || name == "bingbot":
-		w.page.MetaRobots = strings.Trim(w.page.MetaRobots+","+content, ",")
+		if content = strings.Trim(content, ","); content != "" {
+			w.robots = append(w.robots, content)
+		}
 	case strings.HasPrefix(prop, "og:"):
 		w.page.OG[prop] = content
 	}

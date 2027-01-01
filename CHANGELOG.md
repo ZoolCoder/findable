@@ -16,8 +16,10 @@ here with what to edit.
   repeats `<title>`, a description, a canonical link or an `http://`
   resource tens of thousands of times took half a minute to read and now
   takes a fraction of a second, as do pages that name thousands of
-  `hreflang` alternates, whether or not the other page links back. An `<h1>` is kept to its first 1000
-  bytes, a sitemap keeps no more unreadable `lastmod` values than it
+  `hreflang` alternates, whether or not the other page links back. A
+  page with a hundred thousand `robots` meta tags took seconds to read
+  and no longer does. An `<h1>` is kept to its first 1000 bytes, a
+  sitemap keeps no more unreadable `lastmod` values than it
   keeps URLs, and a sitemap index that names more than 50,000 sitemaps
   is reported as naming more, without the names being kept.
 - A `max-snippet:`, `max-image-preview:` or `max-video-preview:` rule
