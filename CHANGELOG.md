@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- The `plan-apply` skill keeps plan before apply when the agent cannot run
+  findable itself: it gives the plan command alone and the apply command
+  only as the step after the user has read the plan and said yes.
 - The `ai-search` skill no longer lets an agent take "whatever you think is
   best" as the owner's choice of AI crawler policy. It names the policy it
   recommends and asks for a yes or another choice.
