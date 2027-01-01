@@ -9,7 +9,8 @@ here with what to edit.
 - A page or file written to stall the audit no longer does. A page that
   repeats `<title>`, a description, a canonical link or an `http://`
   resource tens of thousands of times took half a minute to read and now
-  takes a fraction of a second. An `<h1>` is kept to its first 1000
+  takes a fraction of a second, as do pages that name thousands of
+  `hreflang` alternates of each other. An `<h1>` is kept to its first 1000
   bytes, and a sitemap keeps no more unreadable `lastmod` values than it
   keeps URLs.
 - A `max-snippet:`, `max-image-preview:` or `max-video-preview:` rule

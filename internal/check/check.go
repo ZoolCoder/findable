@@ -66,6 +66,8 @@ type run struct {
 	t         config.Target
 	out       []Finding
 	indexable []site.Page
+	// resolved caches alternates, by page path.
+	resolved map[string]map[string]string
 }
 
 func (c *run) add(check string, sev Severity, page, msg, fix string) {

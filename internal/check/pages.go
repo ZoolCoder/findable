@@ -359,12 +359,29 @@ func (c *run) hreflang() {
 // alternate reports whether page p names path as its alternate for lang, by
 // that code or by one that adds a script or region to it: en-us for en.
 func (c *run) alternate(p site.Page, lang, path string) bool {
-	for code, href := range p.Hreflang {
-		if (code == lang || strings.HasPrefix(code, lang+"-")) && c.site.Resolve(p, href) == path {
+	for code, to := range c.alternates(p) {
+		if to == path && (code == lang || strings.HasPrefix(code, lang+"-")) {
 			return true
 		}
 	}
 	return false
+}
+
+// alternates is the path each hreflang link of p leads to, by its code. It
+// is worked out once a page: every alternate of every other page asks.
+func (c *run) alternates(p site.Page) map[string]string {
+	if to, ok := c.resolved[p.Path]; ok {
+		return to
+	}
+	to := make(map[string]string, len(p.Hreflang))
+	for code, href := range p.Hreflang {
+		to[code] = c.site.Resolve(p, href)
+	}
+	if c.resolved == nil {
+		c.resolved = map[string]map[string]string{}
+	}
+	c.resolved[p.Path] = to
+	return to
 }
 
 // locale is the page's language: its path prefix, or the default.
