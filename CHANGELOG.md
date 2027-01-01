@@ -6,13 +6,14 @@ here with what to edit.
 
 ## Unreleased
 
-- A page or file written to stall the audit no longer does. A page that
+- Input written to stall the audit costs less. A page that
   repeats `<title>`, a description, a canonical link or an `http://`
   resource tens of thousands of times took half a minute to read and now
   takes a fraction of a second, as do pages that name thousands of
   `hreflang` alternates of each other. An `<h1>` is kept to its first 1000
-  bytes, and a sitemap keeps no more unreadable `lastmod` values than it
-  keeps URLs.
+  bytes, a sitemap keeps no more unreadable `lastmod` values than it
+  keeps URLs, and a sitemap index that names more than 50,000 sitemaps
+  is reported as naming more, without the names being kept.
 - A `max-snippet:`, `max-image-preview:` or `max-video-preview:` rule
   written with a space after its colon takes the one value that follows.
   A value that ended in a colon made it take the next part as well.
@@ -20,7 +21,8 @@ here with what to edit.
   written is short. A long run of hyphens before `allow` was one.
 - A sitemap that could not be read is named in quotes, as every other
   value a site controls is. A `Sitemap:` line of `robots.txt` reached
-  the `sitemap.invalid` message as written, control characters included.
+  the `sitemap.invalid` message as written, control characters included,
+  and a live crawl named the sitemap twice.
 - A sitemap that declares its encoding more than once is refused. Each
   declaration converted the rest of the file again and could double it, so
   a gzipped sitemap of a few hundred bytes could take gigabytes of memory.

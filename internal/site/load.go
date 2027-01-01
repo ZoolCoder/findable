@@ -142,9 +142,16 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 	)
 	var queue []string
 	queued := map[string]bool{}
+	// An index may name far more sitemaps than are read: past the number a
+	// sitemap may hold, the names are counted as more and not kept.
+	more := false
 	enqueue := func(locs ...string) {
 		for _, loc := range locs {
-			if !queued[loc] {
+			switch {
+			case queued[loc]:
+			case len(queued) >= maxSitemapURLs:
+				more = true
+			default:
 				queued[loc] = true
 				queue = append(queue, loc)
 			}
@@ -180,6 +187,8 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 	switch {
 	case truncated:
 		errs = append(errs, fmt.Errorf("more than %d URLs; the rest are ignored", maxSitemapURLs))
+	case more:
+		errs = append(errs, fmt.Errorf("stopped after %d sitemaps; more than %d left unread", filesRead, len(queue)))
 	case len(queue) > 0:
 		errs = append(errs, fmt.Errorf("stopped after %d sitemaps; %d left unread", filesRead, len(queue)))
 	}

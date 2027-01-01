@@ -581,6 +581,26 @@ func TestCrawlSitemapErrorQuotesItsAddress(t *testing.T) {
 	}
 }
 
+// TestCollectSitemapQueueIsBounded: a sitemap index may name far more
+// sitemaps than are ever read, and the names were all kept.
+func TestCollectSitemapQueueIsBounded(t *testing.T) {
+	var index strings.Builder
+	index.WriteString("<sitemapindex>")
+	for i := range maxSitemapURLs + 10 {
+		fmt.Fprintf(&index, "<sitemap><loc>/c%d.xml</loc></sitemap>", i)
+	}
+	index.WriteString("</sitemapindex>")
+	sm := collectSitemap([]string{"i"}, false, func(loc string) ([]byte, error) {
+		if loc == "i" {
+			return []byte(index.String()), nil
+		}
+		return []byte("<urlset></urlset>"), nil
+	})
+	if want := fmt.Sprintf("stopped after %d sitemaps; more than %d left unread", maxSitemapFiles, maxSitemapURLs-maxSitemapFiles); !strings.Contains(sm.Err, want) {
+		t.Errorf("err %q want %q", sm.Err, want)
+	}
+}
+
 func TestSitemapEncoding(t *testing.T) {
 	latin1 := "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><urlset><url><loc>https://example.com/caf\xe9</loc></url></urlset>"
 	urls, _, _, err := parseSitemap([]byte(latin1))
