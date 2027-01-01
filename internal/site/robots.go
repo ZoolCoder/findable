@@ -2,7 +2,6 @@ package site
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -181,21 +180,34 @@ func isHex(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }
 
+// robotsMatch reports whether a rule's pattern matches a path from its
+// start: * stands for any run of characters, and a final $ for the end of
+// the path.
 func robotsMatch(pattern, path string) bool {
 	if !strings.ContainsAny(pattern, "*$") {
 		return strings.HasPrefix(path, pattern)
 	}
-	var b strings.Builder
-	b.WriteString("^")
 	end := strings.HasSuffix(pattern, "$")
-	for _, part := range strings.Split(strings.TrimSuffix(pattern, "$"), "*") {
-		b.WriteString(regexp.QuoteMeta(part))
-		b.WriteString(".*")
+	parts := strings.Split(strings.TrimSuffix(pattern, "$"), "*")
+	if !strings.HasPrefix(path, parts[0]) {
+		return false
 	}
-	re := strings.TrimSuffix(b.String(), ".*")
+	rest := path[len(parts[0]):]
+	if len(parts) == 1 {
+		return !end || rest == ""
+	}
+	// The first place a part fits leaves the most of the path for the
+	// parts after it.
+	for _, part := range parts[1 : len(parts)-1] {
+		i := strings.Index(rest, part)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(part):]
+	}
+	last := parts[len(parts)-1]
 	if end {
-		re += "$"
+		return strings.HasSuffix(rest, last)
 	}
-	ok, _ := regexp.MatchString(re, path)
-	return ok
+	return strings.Contains(rest, last)
 }

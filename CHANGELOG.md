@@ -18,7 +18,9 @@ here with what to edit.
   takes a fraction of a second, as do pages that name thousands of
   `hreflang` alternates, whether or not the other page links back. A
   page with a hundred thousand `robots` meta tags took seconds to read
-  and no longer does. An `<h1>` is kept to its first 1000 bytes, a
+  and no longer does, and a `robots.txt` with tens of thousands of
+  wildcard rules took most of a second for every address tested against
+  it. An `<h1>` is kept to its first 1000 bytes, a
   sitemap keeps no more unreadable `lastmod` values than it
   keeps URLs, and a sitemap index that names more than 50,000 sitemaps
   is reported as naming more, without the names being kept.

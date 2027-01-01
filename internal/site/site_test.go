@@ -1435,6 +1435,34 @@ func TestCrawlFollowsFiveRedirectsAndNoMore(t *testing.T) {
 	}
 }
 
+// TestRobotsWildcards holds what * and a final $ mean in a rule: the
+// matcher is written by hand, so that a large robots.txt compiles nothing.
+func TestRobotsWildcards(t *testing.T) {
+	for _, c := range []struct {
+		pattern, path string
+		want          bool
+	}{
+		{"/*.pdf$", "/a/b.pdf", true},
+		{"/*.pdf$", "/a/b.pdf?x", false},
+		{"/*.pdf", "/a/b.pdf?x", true},
+		{"*/x", "/a/x", true},
+		{"/a*b*c", "/a-b-c-d", true},
+		{"/a*b*c$", "/a-b-c-d", false},
+		{"/a*b*c$", "/a-b-c-b-c", true},
+		{"/a*a", "/a", false},
+		{"/ab*b$", "/ab", false},
+		{"/a$", "/a", true},
+		{"/a$", "/ab", false},
+		{"/a*$", "/abc", true},
+		{"/a$b", "/a$b/c", true},
+		{"/a$b", "/a", false},
+	} {
+		if got := robotsMatch(c.pattern, c.path); got != c.want {
+			t.Errorf("pattern %q on %q: %v, want %v", c.pattern, c.path, got, c.want)
+		}
+	}
+}
+
 func TestRobotsMatchesNonASCIIPatterns(t *testing.T) {
 	r := ParseRobots("User-agent: *\nDisallow: /café\nDisallow: /a%c3%a9b\n")
 	for _, p := range []string{"/caf%C3%A9", "/caf%c3%a9/menu", "/a%C3%A9b", "/aéb"} {
