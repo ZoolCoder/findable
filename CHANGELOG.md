@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- The `ai-search` skill no longer lets an agent take "whatever you think is
+  best" as the owner's choice of AI crawler policy. It names the policy it
+  recommends and asks for a yes or another choice.
 - Input written to stall the audit costs less. A page that
   repeats `<title>`, a description, a canonical link or an `http://`
   resource tens of thousands of times took half a minute to read and now

@@ -20,7 +20,7 @@ Three kinds of AI crawler, from each vendor's documentation:
 - Google AI Overviews and AI Mode use Googlebot. Blocking Google-Extended does not remove a site from them, and blocking Googlebot removes it from Search.
 - Bing powers Copilot and part of ChatGPT search. Verify the site in Bing Webmaster Tools.
 
-**Ask the owner** before setting `ai_crawlers`. Explain this table, give your recommendation (most businesses that want reach allow search and user, and decide training on their own view), and write down their answer. Then plan and apply (`plan-apply` skill). findable writes only a block for the kinds set to `block`, and reports `ai.crawler.blocked` / `ai.crawler.allowed` when robots.txt disagrees with the policy.
+**Ask the owner** before setting `ai_crawlers`. Explain this table, give your recommendation (most businesses that want reach allow search and user, and decide training on their own view), and write down their answer. "Whatever you think is best" is not an answer: name the policy you recommend and ask for a yes or another choice. Then plan and apply (`plan-apply` skill). findable writes only a block for the kinds set to `block`, and reports `ai.crawler.blocked` / `ai.crawler.allowed` when robots.txt disagrees with the policy.
 
 ## 2. llms.txt
 
