@@ -190,7 +190,8 @@ func hasDirective(v, d string) bool {
 func directives(v string) []string {
 	var out []string
 	for _, part := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
-		if n := len(out); n > 0 && strings.HasPrefix(out[n-1], "max-") && strings.HasSuffix(out[n-1], ":") {
+		// The rule takes one value: its only colon is its last character.
+		if n := len(out); n > 0 && strings.HasPrefix(out[n-1], "max-") && strings.Index(out[n-1], ":") == len(out[n-1])-1 {
 			out[n-1] += part
 			continue
 		}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -18,14 +19,19 @@ func Parse(r io.Reader, path string) (Page, error) {
 		return Page{}, err
 	}
 	p := Page{Path: path, Hreflang: map[string]string{}, OG: map[string]string{}}
-	w := walker{page: &p}
+	w := walker{page: &p, seen: map[*[]string]map[string]bool{}}
 	w.walk(doc, false, false)
 	p.Text = bodyText(doc)
 	return p, nil
 }
 
+// maxHeading is the most of a heading the page keeps, in bytes.
+const maxHeading = 1000
+
 type walker struct {
 	page *Page
+	// seen is what distinct has put in each list.
+	seen map[*[]string]map[string]bool
 }
 
 func (w *walker) walk(n *html.Node, inHead, inBody bool) {
@@ -47,7 +53,9 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 				if w.page.Title == "" {
 					w.page.Title = title
 				}
-				w.page.Titles = distinct(w.page.Titles, title)
+				if title != "" {
+					w.distinct(&w.page.Titles, title)
+				}
 			}
 		case atom.Meta:
 			w.meta(n)
@@ -70,7 +78,7 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 				w.page.EmptyRoot = id
 			}
 		case atom.H1:
-			w.page.H1 = append(w.page.H1, heading(n))
+			w.page.H1 = append(w.page.H1, clip(heading(n), maxHeading))
 		case atom.Img:
 			if _, ok := attrOK(n, "alt"); !ok && attr(n, "role") != "presentation" && attr(n, "aria-hidden") != "true" {
 				w.page.ImagesNoAlt++
@@ -99,7 +107,9 @@ func (w *walker) meta(n *html.Node) {
 	switch {
 	case name == "description":
 		w.page.Description = content
-		w.page.Descriptions = distinct(w.page.Descriptions, content)
+		if content != "" {
+			w.distinct(&w.page.Descriptions, content)
+		}
 	case name == "viewport":
 		w.page.Viewport = content
 	case name == "robots" || name == "googlebot" || name == "bingbot":
@@ -116,9 +126,7 @@ func (w *walker) link(n *html.Node, inBody bool) {
 		case "canonical":
 			w.page.Canonical = href
 			w.page.CanonicalInBody = w.page.CanonicalInBody || inBody
-			if !slices.Contains(w.page.Canonicals, href) {
-				w.page.Canonicals = append(w.page.Canonicals, href)
-			}
+			w.distinct(&w.page.Canonicals, href)
 		case "alternate":
 			if lang := attr(n, "hreflang"); lang != "" {
 				w.page.Hreflang[strings.ToLower(lang)] = href
@@ -133,7 +141,7 @@ func (w *walker) link(n *html.Node, inBody bool) {
 func (w *walker) insecure(src string) {
 	const plain = "http://"
 	if s := strings.TrimSpace(src); len(s) > len(plain) && strings.EqualFold(s[:len(plain)], plain) {
-		w.page.Insecure = distinct(w.page.Insecure, s)
+		w.distinct(&w.page.Insecure, s)
 	}
 }
 
@@ -191,12 +199,28 @@ func hollow(n *html.Node) bool {
 	return true
 }
 
-// distinct adds v to values unless it is empty or already there.
-func distinct(values []string, v string) []string {
-	if v == "" || slices.Contains(values, v) {
-		return values
+// clip cuts s to at most limit bytes, at the end of a character.
+func clip(s string, limit int) string {
+	if len(s) <= limit {
+		return s
 	}
-	return append(values, v)
+	for limit > 0 && !utf8.RuneStart(s[limit]) {
+		limit--
+	}
+	return s[:limit]
+}
+
+// distinct adds v to the list unless it is already there. A set answers
+// that: a page may repeat a tag tens of thousands of times.
+func (w *walker) distinct(list *[]string, v string) {
+	if w.seen[list][v] {
+		return
+	}
+	if w.seen[list] == nil {
+		w.seen[list] = map[string]bool{}
+	}
+	w.seen[list][v] = true
+	*list = append(*list, v)
 }
 
 func attr(n *html.Node, key string) string {

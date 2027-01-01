@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/zoolcoder/findable/internal/sitetest"
 )
@@ -517,6 +518,20 @@ func TestHostileInputIsBounded(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "more than once") {
 		t.Errorf("a sitemap that declares its encoding three times was converted three times: %v", err)
 	}
+
+	got := directives("max-snippet: 5, max-a: : : x")
+	if want := []string{"max-snippet:5", "max-a::", ":", "x"}; !slices.Equal(got, want) {
+		t.Errorf("directives %q, want %q: a rule takes one value", got, want)
+	}
+
+	if means := misspelt(strings.Repeat("-", 1000) + "allow"); means != "" {
+		t.Errorf("a key of 1005 characters was read as a slip of %s", means)
+	}
+
+	p, err := Parse(strings.NewReader("<html><body><h1>"+strings.Repeat("wörd ", 2000)+"</h1></body></html>"), "/")
+	if err != nil || len(p.H1) != 1 || len(p.H1[0]) > maxHeading || !utf8.ValidString(p.H1[0]) || !strings.HasPrefix(p.H1[0], "wörd wörd") {
+		t.Errorf("a heading of 12000 bytes was kept as %d bytes: %v", len(p.H1[0]), err)
+	}
 }
 
 // TestSitemapErrorQuotesItsAddress covers a robots.txt that names a sitemap
@@ -734,12 +749,15 @@ func TestCollectSitemapCaps(t *testing.T) {
 	var urls strings.Builder
 	urls.WriteString("<urlset>")
 	for range maxSitemapURLs + 10 {
-		urls.WriteString("<url><loc>https://example.com/p</loc></url>")
+		urls.WriteString("<url><loc>https://example.com/p</loc><lastmod>x</lastmod></url>")
 	}
 	urls.WriteString("</urlset>")
 	sm := collectSitemap([]string{"a"}, false, func(string) ([]byte, error) { return []byte(urls.String()), nil })
 	if len(sm.URLs) != maxSitemapURLs || !strings.Contains(sm.Err, "more than") {
 		t.Errorf("urls %d err %q", len(sm.URLs), sm.Err)
+	}
+	if len(sm.BadDates) != maxSitemapURLs {
+		t.Errorf("%d bad dates kept for %d URLs", len(sm.BadDates), len(sm.URLs))
 	}
 
 	var index strings.Builder

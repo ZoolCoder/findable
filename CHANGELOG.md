@@ -6,6 +6,17 @@ here with what to edit.
 
 ## Unreleased
 
+- A page or file written to stall the audit no longer does. A page that
+  repeats `<title>`, a description, a canonical link or an `http://`
+  resource tens of thousands of times took half a minute to read and now
+  takes a fraction of a second. An `<h1>` is kept to its first 1000
+  bytes, and a sitemap keeps no more unreadable `lastmod` values than it
+  keeps URLs.
+- A `max-snippet:`, `max-image-preview:` or `max-video-preview:` rule
+  written with a space after its colon takes the one value that follows.
+  A value that ended in a colon made it take the next part as well.
+- A `robots.txt` key is read as a misspelt rule only when the key as
+  written is short. A long run of hyphens before `allow` was one.
 - A sitemap that could not be read is named in quotes, as every other
   value a site controls is. A `Sitemap:` line of `robots.txt` reached
   the `sitemap.invalid` message as written, control characters included.

@@ -170,7 +170,7 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 			errs = append(errs, fmt.Errorf("%q: %w", loc, err))
 			continue
 		}
-		sm.BadDates = append(sm.BadDates, badDates...)
+		sm.BadDates = append(sm.BadDates, badDates[:min(len(badDates), maxSitemapURLs-len(sm.BadDates))]...)
 		if room := maxSitemapURLs - len(sm.URLs); len(urls) > room {
 			urls, truncated = urls[:room], true
 		}

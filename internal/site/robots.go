@@ -82,10 +82,10 @@ func ParseRobots(body string) Robots {
 // separators (user agent, site-map) or an edit or two away (dissallow). Keys
 // that are something else (crawl-delay, host, content-signal) return "".
 func misspelt(key string) string {
-	key = strings.NewReplacer(" ", "", "-", "", "_", "").Replace(key)
 	if len(key) > 2*len("user-agent") {
 		return ""
 	}
+	key = strings.NewReplacer(" ", "", "-", "", "_", "").Replace(key)
 	for _, d := range []struct {
 		letters, name string
 		slips         int
