@@ -318,6 +318,20 @@ func TestChecks(t *testing.T) {
 		{name: "expired JobPosting", edit: ld(about, strings.Replace(job, "2026-12-31", "2026-10-01", 1)), want: []string{"schema.jobposting.expired"}},
 		{name: "JobPosting short of fields", edit: ld(about, `{"@type":"JobPosting","title":"Welder","hiringOrganization":{"@type":"Organization"}}`),
 			want: []string{"schema.jobposting.recommended", "schema.jobposting.required"}},
+		{name: "JobPosting names its organisation by @id", edit: ld(about, "["+strings.Replace(job, `{"@type":"Organization","name":"Example"}`, `{"@id":"#org"}`, 1)+
+			`,{"@type":"Organization","@id":"#org","name":"Example","url":"/","logo":"/l.png","sameAs":["https://github.com/example"]}]`)},
+		{name: "JobPosting names an @id the page does not define", edit: ld(about, strings.Replace(job, `{"@type":"Organization","name":"Example"}`, `{"@id":"#org"}`, 1)),
+			want: []string{"schema.jobposting.required"}},
+		{name: "expired JobPosting with a compact zone offset", edit: ld(about, strings.Replace(job, "2026-12-31", "2026-10-01T17:00:00+0000", 1)), want: []string{"schema.jobposting.expired"}},
+		{name: "article dated with a compact zone offset", edit: ld(home, `{"@type":"Article","author":{"@type":"Person","name":"Ana"},"datePublished":"2026-10-23T09:00:00+0000","dateModified":"2026-10-23T09:00:00.000Z"}`)},
+		{name: "breadcrumb positions as strings", edit: ld(about, `{"@type":"BreadcrumbList","itemListElement":[{"position":"1","name":"H","item":"/"},{"position":"2","name":"A"}]}`)},
+		{name: "breadcrumb position that is not a number", edit: ld(about, `{"@type":"BreadcrumbList","itemListElement":[{"position":"first","name":"H"}]}`),
+			want: []string{"schema.breadcrumb.position"}},
+		{name: "expected type nested in another node", edit: ld(about, `{"@type":"WebPage","breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"position":1,"name":"H"}]}}`), target: func(t *config.Target) {
+			t.Schema = []config.SchemaRule{{Path: "/about", Types: []string{"BreadcrumbList"}}}
+		}},
+		{name: "deeper LocalBusiness subtype without address or phone", edit: ld(about, `{"@type":"Dentist","name":"Example"}`),
+			want: []string{"schema.localbusiness.fields", "schema.organization.fields", "schema.organization.sameas"}},
 		{name: "JobPosting on a listing", edit: ld(about, "["+job+","+job+"]"), want: []string{"schema.jobposting.listing"}},
 		{name: "breadcrumb with no items", edit: ld(about, `{"@type":"BreadcrumbList","itemListElement":[]}`), want: []string{"schema.breadcrumb.items"}},
 		{name: "breadcrumb without a name", edit: ld(about, `{"@type":"BreadcrumbList","itemListElement":[{"position":1}]}`), want: []string{"schema.breadcrumb.items"},

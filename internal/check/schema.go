@@ -19,8 +19,34 @@ var now = time.Now
 var (
 	localTypes = []string{"LocalBusiness", "EmploymentAgency", "ProfessionalService", "Store", "FinancialService",
 		"LegalService", "MedicalBusiness", "FoodEstablishment", "Restaurant", "AutomotiveBusiness", "LodgingBusiness",
-		"HomeAndConstructionBusiness", "TravelAgency", "RealEstateAgent"}
-	orgTypes = append([]string{"Organization", "Corporation", "NGO", "EducationalOrganization", "OnlineBusiness"}, localTypes...)
+		"HomeAndConstructionBusiness", "TravelAgency", "RealEstateAgent",
+		"AnimalShelter", "ChildCare", "DryCleaningOrLaundry", "EmergencyService", "EntertainmentBusiness",
+		"GovernmentOffice", "HealthAndBeautyBusiness", "InternetCafe", "Library", "RadioStation", "RecyclingCenter",
+		"SelfStorage", "ShoppingCenter", "SportsActivityLocation", "TelevisionStation", "TouristInformationCenter",
+		// AutomotiveBusiness
+		"AutoBodyShop", "AutoDealer", "AutoPartsStore", "AutoRental", "AutoRepair", "AutoWash", "GasStation",
+		"MotorcycleDealer", "MotorcycleRepair",
+		// FinancialService and LegalService
+		"AccountingService", "BankOrCreditUnion", "InsuranceAgency", "Attorney", "Notary",
+		// FoodEstablishment
+		"Bakery", "BarOrPub", "Brewery", "CafeOrCoffeeShop", "FastFoodRestaurant", "IceCreamShop", "Winery",
+		// HealthAndBeautyBusiness and SportsActivityLocation
+		"BeautySalon", "DaySpa", "HairSalon", "HealthClub", "NailSalon", "TattooParlor", "ExerciseGym", "SportsClub",
+		// HomeAndConstructionBusiness
+		"Electrician", "GeneralContractor", "HVACBusiness", "HousePainter", "Locksmith", "MovingCompany", "Plumber",
+		"RoofingContractor",
+		// LodgingBusiness
+		"BedAndBreakfast", "Campground", "Hostel", "Hotel", "Motel", "Resort", "VacationRental",
+		// MedicalBusiness
+		"Dentist", "MedicalClinic", "Optician", "Pharmacy", "Physician", "VeterinaryCare",
+		// Store
+		"BikeStore", "BookStore", "ClothingStore", "ComputerStore", "ConvenienceStore", "DepartmentStore",
+		"ElectronicsStore", "Florist", "FurnitureStore", "GardenStore", "GroceryStore", "HardwareStore", "HobbyShop",
+		"HomeGoodsStore", "JewelryStore", "LiquorStore", "MobilePhoneStore", "PetStore", "ShoeStore",
+		"SportingGoodsStore", "ToyStore", "WholesaleStore"}
+	orgTypes = append([]string{"Organization", "Corporation", "NGO", "EducationalOrganization", "OnlineBusiness",
+		"OnlineStore", "GovernmentOrganization", "MedicalOrganization", "NewsMediaOrganization", "ResearchOrganization",
+		"SportsOrganization", "CollegeOrUniversity", "School"}, localTypes...)
 )
 
 // node is one top-level JSON-LD object.
@@ -75,6 +101,16 @@ func (n node) str(key string) string {
 
 // nodes flattens the page's JSON-LD: arrays and @graph become one list.
 func nodes(raws []json.RawMessage) []node {
+	return collect(raws, false)
+}
+
+// nested is nodes plus every typed node inside another: the BreadcrumbList
+// a WebPage carries as its breadcrumb, the publisher of a WebSite.
+func nested(raws []json.RawMessage) []node {
+	return collect(raws, true)
+}
+
+func collect(raws []json.RawMessage, deep bool) []node {
 	var out []node
 	var walk func(any)
 	walk = func(v any) {
@@ -84,11 +120,13 @@ func nodes(raws []json.RawMessage) []node {
 				walk(e)
 			}
 		case map[string]any:
-			if g, ok := v["@graph"]; ok {
-				walk(g)
-			}
 			if _, ok := v["@type"]; ok {
 				out = append(out, node(v))
+			}
+			for key, child := range v {
+				if deep || key == "@graph" {
+					walk(child)
+				}
 			}
 		}
 	}
@@ -114,7 +152,7 @@ func (c *run) schema() {
 				continue
 			}
 			for _, want := range rule.Types {
-				if !slices.ContainsFunc(ns, func(n node) bool { return n.is(want) }) {
+				if !slices.ContainsFunc(nested(p.JSONLD), func(n node) bool { return n.is(want) }) {
 					c.add("schema.expected", Warn, p.Path, "the page has no "+want+" structured data", "Add a "+want+" JSON-LD block (schema.org/"+want+").")
 				}
 			}
@@ -125,7 +163,7 @@ func (c *run) schema() {
 			switch {
 			case n.is("JobPosting"):
 				jobs++
-				c.jobPosting(p.Path, n)
+				c.jobPosting(p.Path, n, ids)
 			case n.is("BreadcrumbList"):
 				c.breadcrumb(p.Path, n)
 			case n.is("Article"):
@@ -164,7 +202,7 @@ func (c *run) fields(check string, sev Severity, path string, n node, keys ...st
 
 // jobPosting follows Google's JobPosting rules: the required properties,
 // expiry, and the recommended ones that feed the job search filters.
-func (c *run) jobPosting(path string, n node) {
+func (c *run) jobPosting(path string, n node, ids idIndex) {
 	required := []string{"title", "description", "datePosted", "hiringOrganization"}
 	if n.str("jobLocationType") == "TELECOMMUTE" {
 		required = append(required, "applicantLocationRequirements")
@@ -176,7 +214,7 @@ func (c *run) jobPosting(path string, n node) {
 			c.add("schema.jobposting.required", Error, path, "JobPosting has no "+k, "Add "+k+"; without it the job is not shown in Google's job search.")
 		}
 	}
-	if org, ok := n["hiringOrganization"].(map[string]any); ok && !node(org).has("name") {
+	if _, ok := n["hiringOrganization"].(map[string]any); ok && !ids.named(n["hiringOrganization"]) {
 		c.add("schema.jobposting.required", Error, path, "JobPosting hiringOrganization has no name", "Name the hiring organisation.")
 	}
 	for _, k := range []string{"baseSalary", "employmentType", "validThrough"} {
@@ -191,9 +229,11 @@ func (c *run) jobPosting(path string, n node) {
 }
 
 // parseDeadline reads validThrough. A date alone means the whole day, so it
-// reads as the start of the next day.
+// reads as the start of the next day. The zone offset may be written
+// without its colon, as ISO 8601 allows and many CMSs do: +0200.
 func parseDeadline(s string) (time.Time, bool) {
-	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04Z07:00", "2006-01-02T15:04", "2006-01-02"} {
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05Z0700", "2006-01-02T15:04:05", "2006-01-02T15:04Z07:00",
+		"2006-01-02T15:04Z0700", "2006-01-02T15:04", "2006-01-02"} {
 		if t, err := time.Parse(layout, s); err == nil {
 			if layout == "2006-01-02" {
 				t = t.AddDate(0, 0, 1)
@@ -218,8 +258,7 @@ func (c *run) breadcrumb(path string, n node) {
 	}
 	for i, it := range items {
 		li, _ := it.(map[string]any)
-		pos, _ := li["position"].(float64)
-		if int(pos) != i+1 {
+		if position(li["position"]) != i+1 {
 			c.add("schema.breadcrumb.position", Warn, path, "BreadcrumbList positions do not count 1, 2, 3", "Number the ListItems from 1 in order.")
 			return
 		}
@@ -232,6 +271,19 @@ func (c *run) breadcrumb(path string, n node) {
 			return
 		}
 	}
+}
+
+// position reads a ListItem position, which schema.org types as an Integer
+// or Text: 1 and "1" are the same place.
+func position(v any) int {
+	switch v := v.(type) {
+	case float64:
+		return int(v)
+	case string:
+		n, _ := strconv.Atoi(strings.TrimSpace(v))
+		return n
+	}
+	return 0
 }
 
 func hasNestedName(v any) bool {

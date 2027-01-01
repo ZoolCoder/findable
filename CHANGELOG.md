@@ -6,6 +6,19 @@ here with what to edit.
 
 ## Unreleased
 
+- The structured data checks read JSON-LD the way sites write it, and five
+  false findings are gone:
+  - a JobPosting whose `hiringOrganization` is an `@id` reference to an
+    Organization in the same `@graph` was `schema.jobposting.required`;
+  - a date with a zone offset without its colon, `2026-10-23T09:00:00+0000`,
+    was `schema.article.dates`, and such a `validThrough` was never reported
+    as `schema.jobposting.expired`;
+  - a breadcrumb `position` written as the string `"1"` was
+    `schema.breadcrumb.position`;
+  - a type the `schema:` config expects was `schema.expected` when the page
+    carries it inside another node, such as the `breadcrumb` of a WebPage;
+  - a Dentist, a Hotel, a Plumber and some eighty more LocalBusiness
+    subtypes were not checked as a business at all.
 - hreflang codes with a region or script count for the locale they belong
   to. With `locales: [en, ro]`, a site that writes `hreflang="en-US"` and
   `hreflang="ro-RO"` had every page reported as `hreflang.self` and
