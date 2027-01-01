@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `content.unrendered` (warning): a page whose app root, such as
+  `<div id="app">` or `<div id="root">`, is empty in the HTML and that holds
+  under 50 words. JavaScript draws such a page, and a crawler that does not
+  run scripts, as most AI crawlers do not, reads a blank page. The page is
+  no longer also reported as `content.thin`.
 - New checks `meta.title.multiple` and `meta.description.multiple`
   (warnings): a page with two `<title>` elements or two meta descriptions
   that say different things. Browsers and search engines read the first

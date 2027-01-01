@@ -46,6 +46,7 @@ The built HTML is generated. Find the template, component, content file or confi
 - `index.nosnippet` can be a licensing decision (publishers use it). Ask before removing it.
 - `index.noindex` on a page may be intended (gated pages, thank-you pages). Ask the owner, then either remove the noindex or add the path to `noindex:`.
 - A long title can be right when the extra words are what people search for. Lead with those words; brand last.
+- `content.unrendered` means the build ships an empty app shell: the text exists only after JavaScript runs. Prerender the routes (vite-ssg, Nuxt generate, a static export) before fixing anything else on that page, because the other findings on it describe the empty shell.
 - `content.thin` is a note, not a rule: a contact page can be short. Thin service and location pages are the ones that hurt.
 - `ignore:` silences a check for good. Use it only for a decision the owner made, and say so in a comment beside it.
 

@@ -399,17 +399,23 @@ func isLetters(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return r < 'a' || r > 'z' })
 }
 
-// content flags thin pages. Word counts include navigation and footer, so the
+// unrenderedWords is the most text a page can hold beside an empty app root
+// and still count as drawn by JavaScript: a loading line, a cookie notice.
+const unrenderedWords = 50
+
+// content flags pages a crawler reads as blank, and thin pages. Word counts include navigation and footer, so the
 // bar is low on purpose.
 func (c *run) content() {
 	floor := c.t.MinWords
-	switch {
-	case floor < 0:
-		return
-	case floor == 0:
+	if floor == 0 {
 		floor = 150
 	}
 	for _, p := range c.indexable {
+		if p.EmptyRoot != "" && p.Words < unrenderedWords {
+			c.add("content.unrendered", Warn, p.Path, fmt.Sprintf("<div id=%q> is empty in the HTML, so JavaScript draws the page: a crawler that does not run scripts, as most AI crawlers do not, reads a blank page", p.EmptyRoot),
+				"Prerender or server-render the page, so its text is in the HTML the server sends: vite-ssg, Nuxt generate, Next.js static export, Astro.")
+			continue
+		}
 		if p.Words < floor {
 			c.add("content.thin", Info, p.Path, fmt.Sprintf("the page has under %d words", floor), "Add what a reader needs to act: who it is for, what happens next, the facts they ask about.")
 		}

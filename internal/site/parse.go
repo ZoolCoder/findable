@@ -61,6 +61,10 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 			return
 		case atom.Style, atom.Noscript, atom.Template:
 			return
+		case atom.Div:
+			if id := attr(n, "id"); slices.Contains(appRoots, id) && hollow(n) {
+				w.page.EmptyRoot = id
+			}
 		case atom.H1:
 			w.page.H1 = append(w.page.H1, heading(n))
 		case atom.Img:
@@ -133,6 +137,20 @@ func (w *walker) jsonld(n *html.Node) {
 		return
 	}
 	w.page.JSONLD = append(w.page.JSONLD, v)
+}
+
+// appRoots are the ids the common frameworks mount an app on: Vue, React,
+// Quasar, Next.js, Nuxt and Svelte.
+var appRoots = []string{"app", "root", "q-app", "__next", "__nuxt", "svelte"}
+
+// hollow reports whether an element holds no element and no text.
+func hollow(n *html.Node) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode || (c.Type == html.TextNode && strings.TrimSpace(c.Data) != "") {
+			return false
+		}
+	}
+	return true
 }
 
 // distinct adds v to values unless it is empty or already there.

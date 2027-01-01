@@ -34,6 +34,7 @@ A proposed standard (llmstxt.org): a markdown map of the site for language model
 
 AI answers cite pages that answer a question directly and can be trusted:
 
+- Put the text in the HTML the server sends. Most AI crawlers do not run JavaScript, so a page drawn in the browser is blank to them; findable reports it as `content.unrendered`. Prerender or server-render it.
 - Put the answer first: a one or two sentence answer under a heading phrased the way people ask.
 - Give facts with numbers, dates and sources: prices, durations, counts, requirements. Name where the number comes from.
 - Use real tables and lists for comparisons and steps.

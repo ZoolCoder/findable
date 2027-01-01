@@ -106,6 +106,17 @@ func i18n(over map[string]string) func(map[string]string) {
 
 var enRo = func(t *config.Target) { t.Locales = []string{"en", "ro"} }
 
+// appShell adds a page whose body is only the given root element and the
+// script that fills it in a browser.
+func appShell(root string) func(map[string]string) {
+	return func(f map[string]string) {
+		page := sitetest.Page("/app", "The widget configurator app", "Configure a widget for your workshop and see its price before you order.")
+		f["app/index.html"] = page[:strings.Index(page, "<main>")] + root + `<script type="module" src="/assets/app.js"></script></body></html>`
+		replace("sitemap.xml", "</urlset>", "<url><loc>"+sitetest.Base+"/app</loc></url></urlset>")(f)
+		replace(home, "</main>", `<a href="/app">app</a></main>`)(f)
+	}
+}
+
 // relativeLinks adds a post whose links only resolve against the
 // directory its index.html is served at.
 func relativeLinks(f map[string]string) {
@@ -158,6 +169,16 @@ func TestChecks(t *testing.T) {
 		{name: "preview limits written with a space are not noindex", edit: head(about, `<meta name="robots" content="index, follow, max-image-preview: none, max-video-preview: -1">`)},
 		{name: "max-snippet: 0 written with a space", edit: head(about, `<meta name="robots" content="max-snippet: 0">`), want: []string{"index.nosnippet"}},
 		{name: "robots none", edit: head(about, `<meta name="robots" content="NONE">`), want: []string{"index.noindex", "index.noindex.listed"}},
+		{name: "page drawn by JavaScript", edit: appShell(`<div id="app"><!----></div>`), want: []string{"content.unrendered", "meta.h1.missing"},
+			pages: map[string][]string{"content.unrendered": {"/app"}}},
+		{name: "page drawn by JavaScript with the thin floor off", edit: appShell(`<div id="app"></div>`), target: func(t *config.Target) { t.MinWords = -1 },
+			want: []string{"content.unrendered", "meta.h1.missing"}},
+		{name: "page drawn by JavaScript into another root", edit: appShell("<div id=q-app>\n</div>"), want: []string{"content.unrendered", "meta.h1.missing"}},
+		{name: "empty root beside a page of text", edit: replace(about, "</main>", `</main><div id="root"></div><script src="/a.js"></script>`)},
+		{name: "prerendered app root", edit: func(f map[string]string) {
+			replace(about, "<main>", `<div id="app"><main>`)(f)
+			replace(about, "</main>", `</main></div><script type="module" src="/a.js"></script>`)(f)
+		}},
 		{name: "second title from the template", edit: head(about, `<title>Example, the template's own title</title>`), want: []string{"meta.title.multiple"}},
 		{name: "second description from the template", edit: head(about, `<meta name="description" content="The template's description, the same words on every page of this site.">`),
 			want: []string{"meta.description.multiple"}},

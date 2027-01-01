@@ -102,6 +102,9 @@ type Page struct {
 	Lang        string
 	Title       string
 	Description string
+	// EmptyRoot is the id of the element a JavaScript app draws into, when
+	// the HTML leaves it empty.
+	EmptyRoot string
 	// Titles and Descriptions hold each distinct <title> and meta
 	// description of the page; more than one is a page that contradicts
 	// itself.
