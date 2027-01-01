@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- A crawl that follows links asks for each link as the page wrote it. It
+  asked for `/about` when the link said `/about.html`, and for `/blog`
+  when it said `/blog/`: on a plain static server the first is a 404, so a
+  live page was reported as `crawl.failed`. The same holds for a canonical
+  and for the end of a redirect.
 - `base_url` and `url` with a path, such as `https://example.com/project`,
   are refused. The path was dropped without a word, and a correct site
   then had every canonical, link and sitemap entry reported as wrong.

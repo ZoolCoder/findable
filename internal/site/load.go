@@ -399,7 +399,7 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 							return
 						}
 						seen[r.final] = true
-						queue = append(queue, fetch{path: r.final, url: s.URL(r.final), raw: r.finalRaw})
+						queue = append(queue, fetch{path: r.final, url: s.asWritten(r.finalURL), raw: r.finalRaw})
 					}
 					return
 				}
@@ -413,7 +413,7 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 							capped = true
 						} else {
 							seen[lp] = true
-							queue = append(queue, fetch{path: lp, url: s.URL(lp), raw: requestPath(abs)})
+							queue = append(queue, fetch{path: lp, url: s.asWritten(abs), raw: requestPath(abs)})
 						}
 					}
 				}
@@ -437,7 +437,7 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 					// The fetch drops the query, so robots.txt is tested on the same URL.
 					noQuery := *abs
 					noQuery.RawQuery = ""
-					queue = append(queue, fetch{path: lp, url: s.URL(lp), raw: requestPath(&noQuery)})
+					queue = append(queue, fetch{path: lp, url: s.asWritten(abs), raw: requestPath(&noQuery)})
 				}
 			})
 		}
@@ -452,6 +452,9 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 type fetched struct {
 	page  Page
 	final string
+	// finalURL is the URL the final response came from, requested again
+	// as it is: the server may not answer its clean path.
+	finalURL *url.URL
 	// finalRaw is the path as the final response was requested, which
 	// robots.txt rules are tested against when that page is fetched.
 	finalRaw string
@@ -482,7 +485,7 @@ func (c Crawler) page(ctx context.Context, f fetch, rules Robots) fetched {
 		return r
 	}
 	if got := CleanPath(resp.Request.URL.Path); got != f.path {
-		r.final, r.finalRaw, r.why = got, requestPath(resp.Request.URL), "redirects to "+got
+		r.final, r.finalURL, r.finalRaw, r.why = got, resp.Request.URL, requestPath(resp.Request.URL), "redirects to "+got
 		return r
 	}
 	if !strings.Contains(resp.Header.Get("Content-Type"), "html") {

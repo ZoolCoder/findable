@@ -184,6 +184,13 @@ func (s Site) URL(path string) string {
 	return u.String()
 }
 
+// asWritten is the URL a crawl requests for a link or canonical: its path as
+// the page wrote it, since a server may answer /a.html or /a/ and not /a,
+// with no query or fragment.
+func (s Site) asWritten(abs *url.URL) string {
+	return s.URL(escapeControls(abs.Path))
+}
+
 // LocalPath turns an href into a path on this site, or "" when it points
 // elsewhere (another host, mailto:, a fragment only).
 func (s Site) LocalPath(from, href string) string {

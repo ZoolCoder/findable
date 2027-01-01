@@ -977,6 +977,47 @@ func fakeBase(t *testing.T) *url.URL {
 	return base
 }
 
+// TestCrawlRequestsLinksAsWritten covers a server that answers /about.html
+// and /blog/ only: a crawl that asked for /about and /blog instead reported a
+// dead page and a redirect the site does not have.
+func TestCrawlRequestsLinksAsWritten(t *testing.T) {
+	var asked []string
+	client := &http.Client{Transport: fakeSite(func(req *http.Request) (int, http.Header, string) {
+		switch req.URL.Path {
+		case "/":
+			return 200, htmlHeader(), sitetest.Page("/", "Home", "Home page", "/about.html?ref=home#team", "/blog/", "/old")
+		case "/old":
+			return 301, redirectTo("/moved.html"), ""
+		case "/moved.html":
+			asked = append(asked, req.URL.RequestURI())
+			return 200, htmlHeader(), sitetest.Page("/moved", "Moved", "A moved page")
+		case "/about.html":
+			asked = append(asked, req.URL.RequestURI())
+			return 200, htmlHeader(), strings.Replace(sitetest.Page("/about", "About", "About page"), `href="https://example.com/about"`, `href="https://example.com/legal.html"`, 1)
+		case "/blog/", "/legal.html":
+			asked = append(asked, req.URL.RequestURI())
+			return 200, htmlHeader(), sitetest.Page(strings.TrimSuffix(strings.TrimSuffix(req.URL.Path, "/"), ".html"), "Page", "A page")
+		}
+		return 404, nil, ""
+	})}
+	got, err := Crawler{Client: client, Workers: 1}.Crawl(context.Background(), fakeBase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(asked)
+	// /moved.html is read twice: as the end of the redirect from /old, then as a page of its own.
+	if want := []string{"/about.html", "/blog/", "/legal.html", "/moved.html", "/moved.html"}; !slices.Equal(asked, want) {
+		t.Errorf("asked for %q, want %q", asked, want)
+	}
+	var paths []string
+	for _, p := range got.Pages {
+		paths = append(paths, p.Path)
+	}
+	if want := []string{"/", "/about", "/blog", "/legal", "/moved"}; !slices.Equal(paths, want) || len(got.Failed) != 1 || got.Failed["/old"] != "redirects to /moved" {
+		t.Errorf("pages %q failed %v, want %q and only /old failed", paths, got.Failed, want)
+	}
+}
+
 func TestPathsKeepControlCharactersEncoded(t *testing.T) {
 	const href = "/x/%0a==%20fake%1b[2J"
 	const want = "/x/%0A== fake%1B[2J"
