@@ -289,6 +289,14 @@ func TestChecks(t *testing.T) {
 		{name: "sitemap lastmod as a day", edit: replace("sitemap.xml", "</loc>", "</loc><lastmod>2026-09-01</lastmod>")},
 		{name: "sitemap does not parse", edit: func(f map[string]string) { f["sitemap.xml"] = "<nope" }, want: []string{"sitemap.invalid", "sitemap.page.missing"}},
 		{name: "hreflang pair is clean", edit: i18n(nil), target: enRo},
+		{name: "hreflang pair with region codes is clean", edit: i18n(map[string]string{
+			home:            alts("en-US", "/", "ro-RO", "/ro", "x-default", "/"),
+			"ro/index.html": alts("en-US", "/", "ro-RO", "/ro", "x-default", "/"),
+		}), target: enRo},
+		{name: "hreflang region code points the page's own language elsewhere", edit: i18n(map[string]string{
+			home:            alts("en-US", "/about", "ro-RO", "/ro", "x-default", "/"),
+			"ro/index.html": alts("en-US", "/", "ro-RO", "/ro", "x-default", "/"),
+		}), target: enRo, want: []string{"hreflang.reciprocal", "hreflang.self"}},
 		{name: "hreflang alternate does not link back", edit: i18n(map[string]string{"ro/index.html": alts("ro", "/ro", "x-default", "/")}), target: enRo,
 			want: []string{"hreflang.reciprocal"}, pages: map[string][]string{"hreflang.reciprocal": {"/"}}},
 		{name: "hreflang without x-default", edit: i18n(map[string]string{"ro/index.html": alts("ro", "/ro", "en", "/")}), target: enRo,

@@ -6,6 +6,10 @@ here with what to edit.
 
 ## Unreleased
 
+- hreflang codes with a region or script count for the locale they belong
+  to. With `locales: [en, ro]`, a site that writes `hreflang="en-US"` and
+  `hreflang="ro-RO"` had every page reported as `hreflang.self` and
+  `hreflang.reciprocal`, because only the bare `en` was looked up.
 - A page the sitemap lists under more than one query string, such as
   `/list?page=1` and `/list?page=2`, is no longer reported as
   `sitemap.url.redirect`. A crawl reads each path once, so the second

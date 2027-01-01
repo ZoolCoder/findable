@@ -317,7 +317,7 @@ func (c *run) hreflang() {
 			c.add("hreflang.xdefault", Info, p.Path, "no x-default alternate", "Add hreflang=\"x-default\" pointing at the default-language page.")
 		}
 		own := c.locale(p.Path)
-		if href, ok := p.Hreflang[own]; !ok || c.site.Resolve(p, href) != p.Path {
+		if !c.alternate(p, own, p.Path) {
 			c.add("hreflang.self", Warn, p.Path, "the page's own language ("+own+") does not point back at it", "Each page lists itself among its alternates.")
 		}
 		for code, href := range p.Hreflang {
@@ -329,11 +329,22 @@ func (c *run) hreflang() {
 			if !ok || other.Path == p.Path || code == "x-default" {
 				continue
 			}
-			if back, ok := other.Hreflang[own]; !ok || c.site.Resolve(other, back) != p.Path {
+			if !c.alternate(other, own, p.Path) {
 				c.add("hreflang.reciprocal", Warn, p.Path, "an alternate does not link back", other.Path+" must list "+p.Path+" as hreflang=\""+own+"\"; Google ignores one-way pairs.")
 			}
 		}
 	}
+}
+
+// alternate reports whether page p names path as its alternate for lang, by
+// that code or by one that adds a script or region to it: en-us for en.
+func (c *run) alternate(p site.Page, lang, path string) bool {
+	for code, href := range p.Hreflang {
+		if (code == lang || strings.HasPrefix(code, lang+"-")) && c.site.Resolve(p, href) == path {
+			return true
+		}
+	}
+	return false
 }
 
 // locale is the page's language: its path prefix, or the default.
