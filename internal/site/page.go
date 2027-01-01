@@ -102,7 +102,12 @@ type Page struct {
 	Lang        string
 	Title       string
 	Description string
-	Canonical   string
+	// Titles and Descriptions hold each distinct <title> and meta
+	// description of the page; more than one is a page that contradicts
+	// itself.
+	Titles       []string
+	Descriptions []string
+	Canonical    string
 	// Canonicals is every distinct canonical href, in document order;
 	// Canonical is the last of them.
 	Canonicals []string

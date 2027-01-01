@@ -38,6 +38,12 @@ func (c *run) meta() {
 		case n < titleMin:
 			c.add("meta.title.length", Warn, p.Path, fmt.Sprintf("the title is under %d characters", titleMin), "Name what the page offers, not only the brand.")
 		}
+		if n := len(p.Titles); n > 1 {
+			c.add("meta.title.multiple", Warn, p.Path, fmt.Sprintf("the page has %d different <title> elements; browsers and search engines read the first", n), "Keep one <title>: remove the one in the HTML template, or let the head manager replace it.")
+		}
+		if n := len(p.Descriptions); n > 1 {
+			c.add("meta.description.multiple", Warn, p.Path, fmt.Sprintf("the page has %d different meta descriptions, and a search engine picks one of them", n), "Keep one meta description: remove the one in the HTML template, or let the head manager replace it.")
+		}
 		switch n := utf8.RuneCountInString(p.Description); {
 		case n == 0:
 			c.add("meta.description.missing", Warn, p.Path, "the page has no meta description", "Write one or two sentences that answer why to click: Google shows it under the title.")

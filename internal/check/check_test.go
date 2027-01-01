@@ -158,6 +158,13 @@ func TestChecks(t *testing.T) {
 		{name: "preview limits written with a space are not noindex", edit: head(about, `<meta name="robots" content="index, follow, max-image-preview: none, max-video-preview: -1">`)},
 		{name: "max-snippet: 0 written with a space", edit: head(about, `<meta name="robots" content="max-snippet: 0">`), want: []string{"index.nosnippet"}},
 		{name: "robots none", edit: head(about, `<meta name="robots" content="NONE">`), want: []string{"index.noindex", "index.noindex.listed"}},
+		{name: "second title from the template", edit: head(about, `<title>Example, the template's own title</title>`), want: []string{"meta.title.multiple"}},
+		{name: "second description from the template", edit: head(about, `<meta name="description" content="The template's description, the same words on every page of this site.">`),
+			want: []string{"meta.description.multiple"}},
+		{name: "title and description written twice with the same words", edit: func(f map[string]string) {
+			head(home, `<title>Example widgets for every workshop</title>`)(f)
+			replace(about, `<meta name="description"`, `<meta name="description" content=""><meta name="description"`)(f)
+		}},
 		{name: "canonical with the host in capitals", edit: replace(about, `rel="canonical" href="https://example.com/about"`, `rel="canonical" href="HTTPS://Example.COM/about"`)},
 		{name: "stray noindex", edit: head(about, `<meta name="robots" content="noindex">`), want: []string{"index.noindex", "index.noindex.listed"}},
 		{name: "intended noindex still in the sitemap", edit: head(about, `<meta name="robots" content="noindex">`),

@@ -24,6 +24,7 @@ The built HTML is generated. Find the template, component, content file or confi
 | Finding | Usually fixed in |
 |---|---|
 | `meta.title.*`, `meta.description.*` | the page's head/meta helper or front matter |
+| `meta.title.multiple`, `meta.description.multiple` | the HTML template: its own `<title>` or description stays in the page beside the one the head manager writes; remove the template's |
 | `meta.lang.mismatch` | the HTML template or the i18n plugin: `lang` is written once in `index.html` and every locale ships with it |
 | `meta.canonical.host` | the site's base URL setting; a preview build that names its own host as canonical |
 | `meta.canonical.body` | the layout's `<head>`: a tracking `<img>`, an `<iframe>` or a `<div>` placed above the canonical ends the head early |

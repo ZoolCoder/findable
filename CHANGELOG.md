@@ -6,6 +6,12 @@ here with what to edit.
 
 ## Unreleased
 
+- New checks `meta.title.multiple` and `meta.description.multiple`
+  (warnings): a page with two `<title>` elements or two meta descriptions
+  that say different things. Browsers and search engines read the first
+  `<title>`, so the page's own title is lost when the HTML template's comes
+  first, and a search engine picks one of the descriptions. The same words
+  written twice are left alone.
 - New check `meta.lang.mismatch` (warning), with two or more locales: an
   `<html lang>` in another language than the page's locale, such as
   `lang="en"` on every page under `/ro/`. Browsers then offer to translate a

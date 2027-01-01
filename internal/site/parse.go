@@ -38,8 +38,12 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 		case atom.Body:
 			inBody = true
 		case atom.Title:
-			if inHead && w.page.Title == "" {
-				w.page.Title = strings.TrimSpace(text(n))
+			if inHead {
+				title := strings.TrimSpace(text(n))
+				if w.page.Title == "" {
+					w.page.Title = title
+				}
+				w.page.Titles = distinct(w.page.Titles, title)
 			}
 		case atom.Meta:
 			w.meta(n)
@@ -84,6 +88,7 @@ func (w *walker) meta(n *html.Node) {
 	switch {
 	case name == "description":
 		w.page.Description = content
+		w.page.Descriptions = distinct(w.page.Descriptions, content)
 	case name == "viewport":
 		w.page.Viewport = content
 	case name == "robots" || name == "googlebot" || name == "bingbot":
@@ -128,6 +133,14 @@ func (w *walker) jsonld(n *html.Node) {
 		return
 	}
 	w.page.JSONLD = append(w.page.JSONLD, v)
+}
+
+// distinct adds v to values unless it is empty or already there.
+func distinct(values []string, v string) []string {
+	if v == "" || slices.Contains(values, v) {
+		return values
+	}
+	return append(values, v)
 }
 
 func attr(n *html.Node, key string) string {

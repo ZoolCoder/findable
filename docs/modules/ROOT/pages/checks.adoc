@@ -8,7 +8,7 @@ Every finding has a check id, a severity, the pages it was seen on and a fix.
 |===
 | Id prefix | What it looks at
 
-| `meta.title.*`, `meta.description.*` | Missing, too long or duplicated across pages.
+| `meta.title.*`, `meta.description.*` | Missing, too long or duplicated across pages; more than one in a page, saying different things (`meta.title.multiple`, `meta.description.multiple`): browsers and search engines read the first `<title>`, and a search engine picks one of the descriptions. The usual cause is a tag in the HTML template beside the one the head manager writes.
 | `meta.h1.*`, `meta.lang.missing` | One visible `<h1>`; a `lang` on `<html>`.
 | `meta.lang.mismatch` | With two or more locales: an `<html lang>` in another language than the page's locale, such as `lang="en"` on a page under `/ro/`. Browsers then offer to translate the page and screen readers read it in the wrong voice. Only the language is compared: `ro-RO` matches `ro`. The usual cause is a `lang` written once in the HTML template.
 | `meta.viewport.missing` | No viewport meta tag, so phones lay the page out at desktop width, and Google indexes the phone rendering.
