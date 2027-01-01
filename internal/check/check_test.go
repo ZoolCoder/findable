@@ -222,6 +222,12 @@ func TestChecks(t *testing.T) {
 		{name: "no viewport", edit: replace(about, `<meta name="viewport" content="width=device-width, initial-scale=1">`, ""), want: []string{"meta.viewport.missing"},
 			pages: map[string][]string{"meta.viewport.missing": {"/about"}}},
 		{name: "empty viewport", edit: replace(about, `content="width=device-width, initial-scale=1"`, `content=""`), want: []string{"meta.viewport.missing"}},
+		{name: "misspelt robots directive", edit: func(f map[string]string) {
+			f["robots.txt"] = sitetest.Robots + "\nUser-agent: *\nDissallow: /private\nDissallow: /tmp\n"
+		}, want: []string{"robots.typo"}},
+		{name: "robots directives findable does not read", edit: func(f map[string]string) {
+			f["robots.txt"] = sitetest.Robots + "Crawl-delay: 5\nHost: example.com\nContent-Signal: ai-train=no\n"
+		}},
 		{name: "no robots.txt", edit: func(f map[string]string) { delete(f, "robots.txt") }, want: []string{"robots.missing"}},
 		{name: "AI search crawler blocked against policy", edit: func(f map[string]string) {
 			f["robots.txt"] = sitetest.Robots + "\nUser-agent: OAI-SearchBot\nDisallow: /\n"
@@ -525,10 +531,17 @@ func TestPageControlledTextIsQuoted(t *testing.T) {
 	edit := ld(about, `[{"@type":"Organization\u001b[31m","name":"Example","telephone":"+44\nforged"},`+article+`]`)
 	tg := target()
 	tg.Business = &config.Business{Name: "Example", Phones: []string{"+44 1 2"}}
-	for _, f := range Run(load(t, edit), tg) {
+	s := load(t, edit)
+	s.Robots.Body += "Disal\x1blow: /private\n"
+	typo := false
+	for _, f := range Run(s, tg) {
+		typo = typo || f.Check == "robots.typo"
 		if strings.ContainsAny(f.Message+f.Fix, "\x1b\n") {
 			t.Errorf("%s carries a raw control character: %q", f.Check, f.Message)
 		}
+	}
+	if !typo {
+		t.Error("the misspelt robots.txt key was not reported, so its quoting is not tested")
 	}
 }
 

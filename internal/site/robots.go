@@ -11,6 +11,15 @@ import (
 type Robots struct {
 	Groups   []RobotsGroup
 	Sitemaps []string
+	// Typos are the lines whose key is a misspelt directive.
+	Typos []RobotsTypo
+}
+
+// RobotsTypo is one line whose key is close to a directive without being one.
+type RobotsTypo struct {
+	Line  int
+	Key   string // as written
+	Means string // the directive it is close to
 }
 
 // RobotsGroup is one or more user-agent lines and the rules under them.
@@ -34,7 +43,9 @@ func ParseRobots(body string) Robots {
 		lastAgent bool
 	)
 	body = strings.TrimPrefix(body, "\ufeff")
+	n := 0
 	for line := range strings.Lines(body) {
+		n++
 		line, _, _ = strings.Cut(line, "#")
 		key, val, ok := strings.Cut(line, ":")
 		if !ok {
@@ -58,9 +69,51 @@ func ParseRobots(body string) Robots {
 			lastAgent = false
 		case "sitemap":
 			r.Sitemaps = append(r.Sitemaps, val)
+		default:
+			if means := misspelt(key); means != "" {
+				r.Typos = append(r.Typos, RobotsTypo{Line: n, Key: strings.TrimSpace(strings.SplitN(line, ":", 2)[0]), Means: means})
+			}
 		}
 	}
 	return r
+}
+
+// misspelt names the directive key is a slip of: the same letters with other
+// separators (user agent, site-map) or an edit or two away (dissallow). Keys
+// that are something else (crawl-delay, host, content-signal) return "".
+func misspelt(key string) string {
+	key = strings.NewReplacer(" ", "", "-", "", "_", "").Replace(key)
+	if len(key) > 2*len("user-agent") {
+		return ""
+	}
+	for _, d := range []struct {
+		letters, name string
+		slips         int
+	}{{"useragent", "User-agent", 2}, {"disallow", "Disallow", 2}, {"allow", "Allow", 1}, {"sitemap", "Sitemap", 2}} {
+		if editDistance(key, d.letters) <= d.slips {
+			return d.name
+		}
+	}
+	return ""
+}
+
+func editDistance(a, b string) int {
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		diag := row[0]
+		row[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			diag, row[j] = row[j], min(row[j]+1, row[j-1]+1, diag+cost)
+		}
+	}
+	return row[len(b)]
 }
 
 // rules returns the rules for agent: every group naming it, merged, or the

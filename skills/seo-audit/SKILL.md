@@ -27,6 +27,7 @@ The built HTML is generated. Find the template, component, content file or confi
 | `meta.canonical.host` | the site's base URL setting; a preview build that names its own host as canonical |
 | `meta.canonical.multiple` | two places printing a canonical: the layout and an SEO plugin or a page template |
 | `index.noindex` | a robots meta left on by a layout, or a page that should be in the `noindex:` list |
+| `robots.typo` | the robots.txt source: a misspelt key, so the rule under it is not applied |
 | `index.blocked` | a `Disallow` in the robots.txt source that matches a public page |
 | `index.nosnippet` | a robots meta or `X-Robots-Tag` header set by a layout or the host's config |
 | `meta.viewport.missing`, `social.og.image` | the base layout's `<head>`; the site's base URL setting for a relative `og:image` |

@@ -257,6 +257,15 @@ func (c *run) robots() {
 	if len(r.Sitemaps) == 0 {
 		c.add("robots.sitemap", Info, "", "robots.txt does not name the sitemap", "Add Sitemap: "+c.site.URL("/sitemap.xml")+".")
 	}
+	seen := map[string]bool{}
+	for _, typo := range r.Typos {
+		if seen[typo.Key] {
+			continue
+		}
+		seen[typo.Key] = true
+		c.add("robots.typo", Warn, "", fmt.Sprintf("robots.txt line %d: %q is not a directive, so a crawler that does not guess at it skips the line", typo.Line, typo.Key),
+			"Write it as "+typo.Means+":.")
+	}
 	var crawlers []string
 	for _, bot := range []string{"Googlebot", "Bingbot"} {
 		if !r.Allowed(bot, "/") {

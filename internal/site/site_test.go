@@ -514,6 +514,22 @@ func TestResolveUsesServedPath(t *testing.T) {
 	}
 }
 
+func TestRobotsTypos(t *testing.T) {
+	r := ParseRobots("User agent: *\nDissallow: /a\nAlow: /a/b\nSite-map: https://example.com/s.xml\n" +
+		"Crawl-delay: 5\nHost: example.com\nContent-Signal: search=yes\nNoindex: /x\nClean-param: ref\nFollow: /\nhttps://example.com/x\n")
+	var got []string
+	for _, typo := range r.Typos {
+		got = append(got, fmt.Sprintf("%d %s=%s", typo.Line, typo.Key, typo.Means))
+	}
+	want := []string{"1 User agent=User-agent", "2 Dissallow=Disallow", "3 Alow=Allow", "4 Site-map=Sitemap"}
+	if !slices.Equal(got, want) {
+		t.Errorf("typos %q, want %q", got, want)
+	}
+	if len(r.Groups) != 0 || len(r.Sitemaps) != 0 {
+		t.Errorf("a misspelt line was obeyed: %+v", r)
+	}
+}
+
 func TestRobotsBOMAndSitemapLines(t *testing.T) {
 	r := ParseRobots("\ufeffUser-agent: *\nDisallow: /\nSitemap: https://a/1.xml\nSitemap: https://a/2.xml\n")
 	if r.Allowed(robotsToken, "/x") || len(r.Sitemaps) != 2 {

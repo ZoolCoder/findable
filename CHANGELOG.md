@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `robots.typo` (warning): a robots.txt line whose key is a
+  misspelt directive, such as `Dissallow:`, `User agent:` or `Site-map:`. A
+  crawler that does not guess at it skips the line, so the rule does not
+  apply. Other keys (`Crawl-delay`, `Host`, `Content-Signal`) are not
+  reported.
 - New check `meta.canonical.multiple` (warning): a page with more than one
   canonical link, naming different URLs. Search engines are likely to ignore
   all of them.
