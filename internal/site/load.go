@@ -227,7 +227,16 @@ func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, er
 		Maps    []entry `xml:"sitemap"`
 	}
 	dec := xml.NewDecoder(bytes.NewReader(b))
-	dec.CharsetReader = sitemapCharset
+	// The decoder asks for a reader at every <?xml?> declaration it meets,
+	// and each conversion reads the rest of the file and can double it.
+	declared := false
+	dec.CharsetReader = func(label string, in io.Reader) (io.Reader, error) {
+		if declared {
+			return nil, errors.New("the sitemap declares its encoding more than once")
+		}
+		declared = true
+		return sitemapCharset(label, in)
+	}
 	if err := dec.Decode(&doc); err != nil {
 		return nil, nil, nil, err
 	}

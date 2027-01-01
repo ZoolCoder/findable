@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- A sitemap that declares its encoding more than once is refused. Each
+  declaration converted the rest of the file again and could double it, so
+  a gzipped sitemap of a few hundred bytes could take gigabytes of memory.
 - New check `schema.product.fields` (warning): a `Product` with no `name`,
   with none of `offers`, `review` and `aggregateRating` (Google shows a
   product result only with one of them), or with an offer that names no

@@ -509,6 +509,16 @@ func TestCountWordsInUnspacedScripts(t *testing.T) {
 	}
 }
 
+// TestHostileInputIsBounded covers input written to exhaust the reader: each
+// case took seconds or gigabytes before it had a bound.
+func TestHostileInputIsBounded(t *testing.T) {
+	declaration := `<?xml version="1.0" encoding="latin1"?>`
+	_, _, _, err := parseSitemap([]byte(strings.Repeat(declaration, 3) + "<urlset><url><loc>\xff</loc></url></urlset>"))
+	if err == nil || !strings.Contains(err.Error(), "more than once") {
+		t.Errorf("a sitemap that declares its encoding three times was converted three times: %v", err)
+	}
+}
+
 func TestSitemapEncoding(t *testing.T) {
 	latin1 := "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><urlset><url><loc>https://example.com/caf\xe9</loc></url></urlset>"
 	urls, _, _, err := parseSitemap([]byte(latin1))
