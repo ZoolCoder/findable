@@ -338,9 +338,9 @@ func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 	s.Sitemap = collectSitemap(roots, optional, func(loc string) ([]byte, error) {
 		u, err := url.Parse(loc)
 		if err != nil || !sameHost(u.Host, base.Host) {
-			return nil, fmt.Errorf("%s is not on %s; findable reads sitemaps on the site's own host only", loc, base.Host)
+			return nil, fmt.Errorf("it is not on %s; findable reads sitemaps on the site's own host only", base.Host)
 		}
-		f, err := c.text(ctx, loc, maxSitemap)
+		f, err := c.read(ctx, loc, maxSitemap)
 		return []byte(f.Body), err
 	})
 
@@ -585,28 +585,38 @@ var errNotFound = errors.New("not found")
 // error, not a missing file: RFC 9309 treats an unreachable robots.txt as
 // disallowing everything, so the crawl must not go on as if there were none.
 func (c Crawler) text(ctx context.Context, u string, limit int64) (File, error) {
+	f, err := c.read(ctx, u, limit)
+	if err != nil {
+		err = fmt.Errorf("%s: %w", u, err)
+	}
+	return f, err
+}
+
+// read is text with an error that does not name u: a sitemap's address is
+// the site's own text, and the caller quotes it.
+func (c Crawler) read(ctx context.Context, u string, limit int64) (File, error) {
 	resp, err := c.get(ctx, u)
 	if err != nil {
 		return File{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
-		return File{}, fmt.Errorf("%s: unreachable (%d)", u, resp.StatusCode)
+		return File{}, fmt.Errorf("unreachable (%d)", resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return File{}, fmt.Errorf("%s: %w (%d)", u, errNotFound, resp.StatusCode)
+		return File{}, fmt.Errorf("%w (%d)", errNotFound, resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return File{}, err
 	}
 	if int64(len(b)) > limit {
-		return File{}, fmt.Errorf("%s: larger than %d MB", u, limit>>20)
+		return File{}, fmt.Errorf("larger than %d MB", limit>>20)
 	}
 	// A single-page app answers 200 with its HTML shell for any path: that
 	// is not a robots.txt or a sitemap.
 	if strings.Contains(resp.Header.Get("Content-Type"), "text/html") && !strings.HasSuffix(u, ".html") {
-		return File{}, fmt.Errorf("%s: %w (an HTML page answered)", u, errNotFound)
+		return File{}, fmt.Errorf("%w (an HTML page answered)", errNotFound)
 	}
 	return File{Found: true, Body: string(b)}, nil
 }

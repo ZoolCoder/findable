@@ -556,6 +556,31 @@ func TestSitemapErrorQuotesItsAddress(t *testing.T) {
 	}
 }
 
+// TestCrawlSitemapErrorQuotesItsAddress is the same rule on a live crawl,
+// where the address also came back inside the error of the request.
+func TestCrawlSitemapErrorQuotesItsAddress(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("Sitemap: https://evil.example/s.xml\x1b[31mRED\nSitemap: " + srv.URL + "/gone.xml\n"))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	base, _ := url.Parse(srv.URL)
+	s, err := Crawler{Client: srv.Client()}.Crawl(context.Background(), base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Sitemap.Err == "" || strings.Contains(s.Sitemap.Err, "\x1b") {
+		t.Errorf("the sitemap error carries a raw control character: %q", s.Sitemap.Err)
+	}
+	if n := strings.Count(s.Sitemap.Err, "/gone.xml"); n != 1 {
+		t.Errorf("the address is written %d times, once quoted is enough: %q", n, s.Sitemap.Err)
+	}
+}
+
 func TestSitemapEncoding(t *testing.T) {
 	latin1 := "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><urlset><url><loc>https://example.com/caf\xe9</loc></url></urlset>"
 	urls, _, _, err := parseSitemap([]byte(latin1))
