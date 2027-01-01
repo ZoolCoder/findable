@@ -37,7 +37,7 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 	s.Robots = readFile(root, "robots.txt")
 	s.LLMs = readFile(root, "llms.txt")
 	s.LLMsFull = readFile(root, "llms-full.txt")
-	s.Sitemap = dirSitemap(root, base)
+	s.Sitemap = dirSitemap(root, base, ParseRobots(s.Robots.Body).Sitemaps)
 
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() || !strings.HasSuffix(name, ".html") || slices.Contains(Skip, path.Base(name)) {
@@ -96,10 +96,14 @@ func readFile(root *os.Root, name string) File {
 	return File{Found: true, Body: string(b)}
 }
 
-// dirSitemap reads sitemap.xml and, for an index, each child sitemap the
-// build wrote next to it.
-func dirSitemap(root *os.Root, base *url.URL) Sitemap {
-	return collectSitemap([]string{"sitemap.xml"}, true, func(loc string) ([]byte, error) {
+// dirSitemap reads the sitemaps robots.txt names, or sitemap.xml when it
+// names none, and for an index each child sitemap the build wrote next to it.
+func dirSitemap(root *os.Root, base *url.URL, named []string) Sitemap {
+	roots, optional := named, false
+	if len(roots) == 0 {
+		roots, optional = []string{"sitemap.xml"}, true
+	}
+	return collectSitemap(roots, optional, func(loc string) ([]byte, error) {
 		name := strings.TrimPrefix(loc, "/")
 		if u, err := url.Parse(loc); err == nil && u.Host != "" {
 			if !sameHost(u.Host, base.Host) {

@@ -178,7 +178,11 @@ func TestChecks(t *testing.T) {
 		{name: "no about page", edit: moveAbout, want: []string{"about.missing"}},
 		{name: "broken link", edit: replace(home, "</main>", `<a href="/nope">x</a></main>`), want: []string{"links.broken"}},
 		{name: "orphan", edit: replace(home, `<a href="/about">/about</a>`, ""), want: []string{"links.orphan"}},
-		{name: "no sitemap", edit: func(f map[string]string) { delete(f, "sitemap.xml") }, want: []string{"sitemap.missing"}},
+		{name: "no sitemap", edit: func(f map[string]string) {
+			delete(f, "sitemap.xml")
+			f["robots.txt"] = "User-agent: *\nAllow: /\n"
+		}, want: []string{"robots.sitemap", "sitemap.missing"}},
+		{name: "the sitemap robots.txt names is not in the build", edit: func(f map[string]string) { delete(f, "sitemap.xml") }, want: []string{"sitemap.invalid"}},
 		{name: "sitemap lists a missing page and another host", edit: replace("sitemap.xml", "</urlset>",
 			"<url><loc>https://example.com/gone</loc></url><url><loc>https://other.example/x</loc></url></urlset>"),
 			want: []string{"sitemap.url.host", "sitemap.url.unknown"}},

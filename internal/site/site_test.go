@@ -893,6 +893,44 @@ func TestLoadDirSitemapIndexOnDisk(t *testing.T) {
 	}
 }
 
+// TestLoadDirReadsTheSitemapRobotsNames covers a build with no sitemap.xml,
+// such as Astro's sitemap-index.xml: "there is no sitemap.xml" was wrong.
+func TestLoadDirReadsTheSitemapRobotsNames(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"index.html":        sitetest.Page("/", "Home", "Home page"),
+		"robots.txt":        "User-agent: *\nAllow: /\nSitemap: https://example.com/sitemap-index.xml\n",
+		"sitemap-index.xml": `<sitemapindex><sitemap><loc>https://example.com/sitemap-0.xml</loc></sitemap></sitemapindex>`,
+		"sitemap-0.xml":     `<urlset><url><loc>https://example.com/</loc></url></urlset>`,
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, _ := url.Parse("https://example.com")
+	s, err := LoadDir(dir, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Sitemap.Found || s.Sitemap.Err != "" || !slices.Equal(s.Sitemap.URLs, []string{"https://example.com/"}) {
+		t.Errorf("sitemap %+v", s.Sitemap)
+	}
+
+	// A sitemap robots.txt names and the build lacks is an error, not an
+	// absent sitemap: the deployed robots.txt would point at a 404.
+	if err := os.Remove(filepath.Join(dir, "sitemap-index.xml")); err != nil {
+		t.Fatal(err)
+	}
+	s, err = LoadDir(dir, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Sitemap.Found || !strings.Contains(s.Sitemap.Err, "sitemap-index.xml") {
+		t.Errorf("missing named sitemap: %+v", s.Sitemap)
+	}
+}
+
 func TestLoadDirKeepsGoingPastAnUnparseablePage(t *testing.T) {
 	dir := t.TempDir()
 	deep := strings.Repeat("<div>", 600) + "x"

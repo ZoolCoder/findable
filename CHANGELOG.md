@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- A directory read follows the `Sitemap:` lines in robots.txt, as a crawl
+  does. A build whose sitemap is not called `sitemap.xml`, such as Astro's
+  `sitemap-index.xml`, was reported as `sitemap.missing` with every page
+  left out of it. A sitemap robots.txt names and the build lacks is now
+  `sitemap.invalid`, naming the file, in both kinds of read.
 - New check `sitemap.lastmod` (warning): a sitemap `<lastmod>` that is not
   a W3C date, such as `2026-09-01 12:00:00` or a time without a zone
   offset. Google treats such a date as invalid. The finding counts the
