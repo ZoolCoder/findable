@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `links.text.missing` (warning): a link with no text, no image
+  `alt`, no SVG `<title>` and no `aria-label` or `title`, typically a link
+  around an icon. A search engine reads a link's text to learn what the
+  target is about, and a screen reader announces only "link". The finding
+  names the first such link on the page.
 - New check `content.unrendered` (warning): a page whose app root, such as
   `<div id="app">` or `<div id="root">`, is empty in the HTML and that holds
   under 50 words. JavaScript draws such a page, and a crawler that does not

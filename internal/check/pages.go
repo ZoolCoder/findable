@@ -78,6 +78,10 @@ func (c *run) meta() {
 		if p.ImagesNoAlt > 0 {
 			c.add("img.alt.missing", Warn, p.Path, "images have no alt attribute", `Describe each image in alt; use alt="" for decoration.`)
 		}
+		if n := len(p.LinksNoText); n > 0 {
+			c.add("links.text.missing", Warn, p.Path, fmt.Sprintf("no text, image alt or label on %d of the page's links, the first to %q: a search engine and a screen reader cannot tell where such a link leads", n, p.LinksNoText[0]),
+				"Give the link words, or an aria-label when it shows only an icon; give a linked image an alt that says where the link goes.")
+		}
 	}
 	dupes := func(check string, groups map[string][]string, what string) {
 		for _, paths := range groups {

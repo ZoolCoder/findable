@@ -179,6 +179,11 @@ func TestChecks(t *testing.T) {
 			replace(about, "<main>", `<div id="app"><main>`)(f)
 			replace(about, "</main>", `</main></div><script type="module" src="/a.js"></script>`)(f)
 		}},
+		{name: "icon link with no name", edit: replace(home, "</main>", `<a href="/about"><svg viewBox="0 0 1 1"><path d="M0 0"/></svg></a><a href="https://x.com/example"><img src="/x.png" alt=""></a></main>`),
+			want: []string{"links.text.missing"}},
+		{name: "links named by label, alt or svg title", edit: replace(home, "</main>", `<a href="/about" aria-label="About us"><svg></svg></a>
+<a href="/about"><img src="/logo.png" alt="About Example"></a><a href="/about"><svg><title>About</title></svg></a>
+<a href="/about" title="About us"><i class="icon"></i></a><a href="/about"><span> About </span></a></main>`)},
 		{name: "second title from the template", edit: head(about, `<title>Example, the template's own title</title>`), want: []string{"meta.title.multiple"}},
 		{name: "second description from the template", edit: head(about, `<meta name="description" content="The template's description, the same words on every page of this site.">`),
 			want: []string{"meta.description.multiple"}},
@@ -658,21 +663,28 @@ func TestJobPostingLastDay(t *testing.T) {
 // data cannot reach a message raw, where they would forge rows or inject escapes.
 func TestPageControlledTextIsQuoted(t *testing.T) {
 	article := `{"@type":["X\u001b[31m","Article"],"datePublished":"x\u001b[31mforged\nrow"}`
-	edit := ld(about, `[{"@type":"Organization\u001b[31m","name":"Example","telephone":"+44\nforged"},`+article+`]`)
+	edit := func(f map[string]string) {
+		ld(about, `[{"@type":"Organization\u001b[31m","name":"Example","telephone":"+44\nforged"},`+article+`]`)(f)
+		replace(home, "</main>", "<a href=\"mailto:a\x1b[31m\nforged\"><svg></svg></a></main>")(f)
+	}
 	tg := target()
 	tg.Business = &config.Business{Name: "Example", Phones: []string{"+44 1 2"}}
 	s := load(t, edit)
 	s.Robots.Body += "Disal\x1blow: /private\n"
 	s.Sitemap.BadDates = []site.SitemapDate{{Loc: "https://example.com/a\x1b[31m", Value: "today\nforged"}}
-	typo := false
+	typo, link := false, false
 	for _, f := range Run(s, tg) {
 		typo = typo || f.Check == "robots.typo"
+		link = link || f.Check == "links.text.missing"
 		if strings.ContainsAny(f.Message+f.Fix, "\x1b\n") {
 			t.Errorf("%s carries a raw control character: %q", f.Check, f.Message)
 		}
 	}
 	if !typo {
 		t.Error("the misspelt robots.txt key was not reported, so its quoting is not tested")
+	}
+	if !link {
+		t.Error("the link with no text was not reported, so its quoting is not tested")
 	}
 }
 

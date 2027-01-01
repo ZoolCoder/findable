@@ -128,7 +128,10 @@ type Page struct {
 	OG          map[string]string // og:title, og:image, ...
 	ImagesNoAlt int
 	Links       []string // every href, as written
-	Words       int      // visible words in body text
+	// LinksNoText holds the href of each link that says nothing about where
+	// it leads: no text, no image alt, no label.
+	LinksNoText []string
+	Words       int // visible words in body text
 	// Text is the readable content as Markdown-ish plain text: headings as
 	// # lines, list items as - lines, paragraphs separated by a blank line.
 	// Navigation, headers, footers and asides are left out, and only the

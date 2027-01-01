@@ -37,6 +37,7 @@ The built HTML is generated. Find the template, component, content file or confi
 | `sitemap.*` | the sitemap generator's route list |
 | `sitemap.lastmod` | the sitemap generator's date format: a day, or a time with its zone offset |
 | `links.broken`, `links.orphan` | navigation, footer, related links |
+| `links.text.missing` | the component that draws icon links (social icons, a logo link, card arrows): add words or an `aria-label`, or an `alt` on the linked image |
 | `hreflang.*` | the i18n head helper (see the `international` skill) |
 | `schema.*` | JSON-LD builders (see the `schema` skill) |
 

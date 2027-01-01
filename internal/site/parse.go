@@ -74,6 +74,9 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 		case atom.A:
 			if href := attr(n, "href"); href != "" {
 				w.page.Links = append(w.page.Links, href)
+				if attr(n, "aria-hidden") != "true" && !named(n) {
+					w.page.LinksNoText = append(w.page.LinksNoText, href)
+				}
 			}
 		}
 	}
@@ -137,6 +140,27 @@ func (w *walker) jsonld(n *html.Node) {
 		return
 	}
 	w.page.JSONLD = append(w.page.JSONLD, v)
+}
+
+// named reports whether a link says where it leads: text, an image's alt, an
+// SVG <title>, or a label on the link or on anything inside it.
+func named(n *html.Node) bool {
+	if n.Type == html.TextNode {
+		return strings.TrimSpace(n.Data) != ""
+	}
+	if n.Type == html.ElementNode {
+		for _, k := range []string{"aria-label", "aria-labelledby", "title", "alt"} {
+			if strings.TrimSpace(attr(n, k)) != "" {
+				return true
+			}
+		}
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if named(c) {
+			return true
+		}
+	}
+	return false
 }
 
 // appRoots are the ids the common frameworks mount an app on: Vue, React,

@@ -18,6 +18,7 @@ Every finding has a check id, a severity, the pages it was seen on and a fix.
 | `index.blocked` | A page that asks to be indexed and that robots.txt keeps Googlebot or Bingbot off: the crawler cannot read it, and the bare URL can still be listed. On a live crawl this sees only rules that do not also keep `findable` out; those pages are `crawl.skipped`.
 | `index.nosnippet` | An indexable page with `nosnippet` or `max-snippet:0`, by meta tag or `X-Robots-Tag`: Google shows no description under it and keeps it out of AI Overviews (information).
 | `links.broken`, `links.orphan`, `links.redirect` | Internal links to pages that do not exist; pages nothing links to; on a live crawl, links that reach their page only through a redirect.
+| `links.text.missing` | Links that say nothing about where they lead: no text, no image `alt`, no SVG `<title>`, and no `aria-label` or `title` on the link or inside it. The usual case is a link around an icon. A link marked `aria-hidden="true"` is left out.
 | `img.alt.missing`, `social.og.missing`, `social.og.image` | Images without `alt`; no share card; an `og:image` that is not an absolute `http(s)` URL.
 | `content.thin` | Fewer words than `min_words`.
 | `content.unrendered` | A page whose app root (`<div id="app">`, `root`, `q-app`, `__next`, `__nuxt` or `svelte`) is empty in the HTML and that holds under 50 words: JavaScript draws it, and a crawler that does not run scripts, as most AI crawlers do not, reads a blank page. Fix: prerender or server-render the page. `min_words: -1` does not turn this off; `ignore:` does.
