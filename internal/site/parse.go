@@ -3,6 +3,7 @@ package site
 import (
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -92,6 +93,9 @@ func (w *walker) link(n *html.Node) {
 		switch rel {
 		case "canonical":
 			w.page.Canonical = href
+			if !slices.Contains(w.page.Canonicals, href) {
+				w.page.Canonicals = append(w.page.Canonicals, href)
+			}
 		case "alternate":
 			if lang := attr(n, "hreflang"); lang != "" {
 				w.page.Hreflang[strings.ToLower(lang)] = href

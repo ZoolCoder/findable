@@ -91,6 +91,9 @@ type Page struct {
 	Title       string
 	Description string
 	Canonical   string
+	// Canonicals is every distinct canonical href, in document order;
+	// Canonical is the last of them.
+	Canonicals  []string
 	MetaRobots  string
 	Viewport    string // the viewport meta tag's content
 	H1          []string

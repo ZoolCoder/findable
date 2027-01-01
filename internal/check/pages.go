@@ -95,6 +95,10 @@ func absoluteHTTP(raw string) bool {
 }
 
 func (c *run) canonical(p site.Page) {
+	if n := len(p.Canonicals); n > 1 {
+		c.add("meta.canonical.multiple", Warn, p.Path, fmt.Sprintf("the page has %d canonical links that name different URLs, so search engines are likely to ignore all of them", n),
+			`Keep one <link rel="canonical"> in the <head>. A plugin or a second layout often adds the other.`)
+	}
 	switch {
 	case p.Canonical == "":
 		c.add("meta.canonical.missing", Warn, p.Path, "the page names no canonical URL", `Add <link rel="canonical" href="`+c.site.URL(p.Path)+`">.`)

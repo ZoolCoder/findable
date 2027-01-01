@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `meta.canonical.multiple` (warning): a page with more than one
+  canonical link, naming different URLs. Search engines are likely to ignore
+  all of them.
 - A live crawl read only the first `X-Robots-Tag` header, so a `noindex` in a
   second one was missed, and a value for another crawler (`otherbot: noindex`)
   counted as noindex for search. Every header is read now, and a value that
