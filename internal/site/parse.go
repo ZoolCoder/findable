@@ -43,7 +43,7 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 		case atom.Meta:
 			w.meta(n)
 		case atom.Link:
-			w.link(n)
+			w.link(n, inBody)
 		case atom.Script:
 			if strings.EqualFold(attr(n, "type"), "application/ld+json") {
 				w.jsonld(n)
@@ -87,12 +87,13 @@ func (w *walker) meta(n *html.Node) {
 	}
 }
 
-func (w *walker) link(n *html.Node) {
+func (w *walker) link(n *html.Node, inBody bool) {
 	href := strings.TrimSpace(attr(n, "href"))
 	for _, rel := range strings.Fields(strings.ToLower(attr(n, "rel"))) {
 		switch rel {
 		case "canonical":
 			w.page.Canonical = href
+			w.page.CanonicalInBody = w.page.CanonicalInBody || inBody
 			if !slices.Contains(w.page.Canonicals, href) {
 				w.page.Canonicals = append(w.page.Canonicals, href)
 			}

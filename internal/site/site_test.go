@@ -56,6 +56,30 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestCanonicalOutsideHead(t *testing.T) {
+	const link = `<link rel="canonical" href="https://a.example/x">`
+	for name, tc := range map[string]struct {
+		html string
+		want bool
+	}{
+		"in the head":                  {`<html><head><title>T</title>` + link + `</head><body>x</body></html>`, false},
+		"no head tags at all":          {link + `<p>x</p>`, false},
+		"after a noscript in the head": {`<head><noscript><img src="/p.gif"></noscript>` + link + `</head><body>x</body>`, false},
+		"in the body":                  {`<html><head><title>T</title></head><body>` + link + `</body></html>`, true},
+		"after an img in the head":     {`<html><head><img src="/p.gif">` + link + `</head><body>x</body></html>`, true},
+		"after a div in the head":      {`<html><head><div></div>` + link + `</head><body>x</body></html>`, true},
+		"after text in the head":       {`<html><head>stray text` + link + `</head><body>x</body></html>`, true},
+	} {
+		p, err := Parse(strings.NewReader(tc.html), "/x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Canonical != "https://a.example/x" || p.CanonicalInBody != tc.want {
+			t.Errorf("%s: canonical %q, in body %v, want %v", name, p.Canonical, p.CanonicalInBody, tc.want)
+		}
+	}
+}
+
 func TestNoindexFromHeader(t *testing.T) {
 	for v, want := range map[string]bool{"noindex, nofollow": true, "none": true, "nofollow": false, "": false} {
 		if got := (Page{XRobots: v}).Noindex(); got != want {

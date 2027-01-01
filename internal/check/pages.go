@@ -95,6 +95,10 @@ func absoluteHTTP(raw string) bool {
 }
 
 func (c *run) canonical(p site.Page) {
+	if p.CanonicalInBody {
+		c.add("meta.canonical.body", Warn, p.Path, "the canonical link is in the <body>, where Google does not accept it",
+			"Move it into the <head>, and keep elements that end a head early (anything but title, meta, link, script, style, base, noscript and template) out of the <head> above it.")
+	}
 	if n := len(p.Canonicals); n > 1 {
 		c.add("meta.canonical.multiple", Warn, p.Path, fmt.Sprintf("the page has %d canonical links that name different URLs, so search engines are likely to ignore all of them", n),
 			`Keep one <link rel="canonical"> in the <head>. A plugin or a second layout often adds the other.`)

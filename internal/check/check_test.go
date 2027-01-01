@@ -218,6 +218,12 @@ func TestChecks(t *testing.T) {
 		{name: "two canonical links that disagree", edit: head(about, `<link rel="canonical" href="https://example.com/about/">`), want: []string{"meta.canonical.multiple"},
 			pages: map[string][]string{"meta.canonical.multiple": {"/about"}}},
 		{name: "the same canonical link twice", edit: head(about, `<link rel="canonical" href="https://example.com/about">`)},
+		{name: "an element that ends the head above the canonical", edit: replace(about, `<link rel="canonical"`, `<img src="/pixel.gif" alt=""><link rel="canonical"`), want: []string{"meta.canonical.body"},
+			pages: map[string][]string{"meta.canonical.body": {"/about"}}},
+		{name: "canonical link in the body", edit: func(f map[string]string) {
+			replace(about, `<link rel="canonical" href="https://example.com/about">`, "")(f)
+			replace(about, "<body>", `<body><link rel="canonical" href="https://example.com/about">`)(f)
+		}, want: []string{"meta.canonical.body"}},
 		{name: "noindex for Bing only", edit: head(about, `<meta name="bingbot" content="noindex">`), want: []string{"index.noindex", "index.noindex.listed"}},
 		{name: "no viewport", edit: replace(about, `<meta name="viewport" content="width=device-width, initial-scale=1">`, ""), want: []string{"meta.viewport.missing"},
 			pages: map[string][]string{"meta.viewport.missing": {"/about"}}},

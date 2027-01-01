@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `meta.canonical.body` (warning): a canonical link outside the
+  `<head>`. Google accepts it only in the head, and an element that cannot
+  be in a head, such as a tracking `<img>` or a `<div>`, ends the head for
+  everything below it. Until now findable read such a link as the page's
+  canonical.
 - The `launch` skill no longer lets an agent take "deploy it" as the yes to
   deploy when the launch checks had not been reported yet. It reports what
   the checks found and what the deploy will change, then asks.

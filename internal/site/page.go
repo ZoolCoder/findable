@@ -93,15 +93,19 @@ type Page struct {
 	Canonical   string
 	// Canonicals is every distinct canonical href, in document order;
 	// Canonical is the last of them.
-	Canonicals  []string
-	MetaRobots  string
-	Viewport    string // the viewport meta tag's content
-	H1          []string
-	Hreflang    map[string]string // lower-case hreflang code to href
-	OG          map[string]string // og:title, og:image, ...
-	ImagesNoAlt int
-	Links       []string // every href, as written
-	Words       int      // visible words in body text
+	Canonicals []string
+	// CanonicalInBody is set when a canonical link sits outside <head>: the
+	// parser moves everything after an element that cannot be in a head,
+	// such as an <img> or a <div>, into the body.
+	CanonicalInBody bool
+	MetaRobots      string
+	Viewport        string // the viewport meta tag's content
+	H1              []string
+	Hreflang        map[string]string // lower-case hreflang code to href
+	OG              map[string]string // og:title, og:image, ...
+	ImagesNoAlt     int
+	Links           []string // every href, as written
+	Words           int      // visible words in body text
 	// Text is the readable content as Markdown-ish plain text: headings as
 	// # lines, list items as - lines, paragraphs separated by a blank line.
 	// Navigation, headers, footers and asides are left out, and only the
