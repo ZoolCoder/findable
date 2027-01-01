@@ -68,6 +68,14 @@ type Sitemap struct {
 	URLs  []string
 	// Err is set when the file exists but does not parse.
 	Err string
+	// BadDates is every <lastmod> that is not a W3C date.
+	BadDates []SitemapDate
+}
+
+// SitemapDate is the <lastmod> of one sitemap entry.
+type SitemapDate struct {
+	Loc   string
+	Value string
 }
 
 // Page is one HTML document.

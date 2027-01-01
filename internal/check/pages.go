@@ -197,6 +197,11 @@ func (c *run) sitemap() {
 	if sm.Err != "" {
 		c.add("sitemap.invalid", Error, "", "the sitemap does not parse: "+sm.Err, "Serve a valid <urlset> or <sitemapindex>.")
 	}
+	if n := len(sm.BadDates); n > 0 {
+		first := sm.BadDates[0]
+		c.add("sitemap.lastmod", Warn, "", fmt.Sprintf("the sitemap gives %d entries a <lastmod> that is not a W3C date, such as %q for %q; Google treats such a date as invalid", n, first.Value, first.Loc),
+			"Write the date as 2026-09-01, or with a time and its zone offset: 2026-09-01T12:00:00+00:00.")
+	}
 	listed := c.sitemapPaths()
 	for _, u := range sm.URLs {
 		lp := c.site.LocalPath("/", u)

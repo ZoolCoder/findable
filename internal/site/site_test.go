@@ -466,12 +466,39 @@ func TestCrawlRefusesASitemapOnAnotherHost(t *testing.T) {
 	}
 }
 
+func TestSitemapLastmod(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<urlset>")
+	values := []string{"2026", "2026-09", "2026-09-01", "2026-09-01T12:00Z", "2026-09-01T12:00:00+02:00", "2026-09-01T12:00:00.25-05:00", " 2026-09-01 ",
+		"", "2026-9-1", "01/09/2026", "2026-09-01T12:00:00", "2026-09-01 12:00:00", "2026-13-01", "yesterday"}
+	for _, v := range values {
+		b.WriteString("<url><loc>https://example.com/" + v + "</loc><lastmod>" + v + "</lastmod></url>")
+	}
+	b.WriteString("<url><loc>https://example.com/none</loc></url></urlset>")
+	urls, _, bad, err := parseSitemap([]byte(b.String()))
+	if err != nil || len(urls) != len(values)+1 {
+		t.Fatalf("%d urls, %v", len(urls), err)
+	}
+	var got []string
+	for _, d := range bad {
+		got = append(got, d.Value)
+	}
+	if want := values[7:]; !slices.Equal(got, want) {
+		t.Errorf("invalid dates %q, want %q", got, want)
+	}
+
+	_, children, bad, err := parseSitemap([]byte(`<sitemapindex><sitemap><loc>https://example.com/s.xml</loc><lastmod>1 Sep 2026</lastmod></sitemap></sitemapindex>`))
+	if err != nil || len(children) != 1 || len(bad) != 1 || bad[0].Loc != "https://example.com/s.xml" {
+		t.Errorf("index: %v %v %v", children, bad, err)
+	}
+}
+
 func TestGzipSitemap(t *testing.T) {
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
 	_, _ = zw.Write([]byte(`<urlset><url><loc>https://example.com/a</loc></url></urlset>`))
 	_ = zw.Close()
-	urls, _, err := parseSitemap(buf.Bytes())
+	urls, _, _, err := parseSitemap(buf.Bytes())
 	if err != nil || !slices.Equal(urls, []string{"https://example.com/a"}) {
 		t.Fatalf("%v %v", urls, err)
 	}
@@ -480,7 +507,7 @@ func TestGzipSitemap(t *testing.T) {
 	zw = gzip.NewWriter(&buf)
 	_, _ = zw.Write(bytes.Repeat([]byte(" "), maxSitemap+1))
 	_ = zw.Close()
-	if _, _, err := parseSitemap(buf.Bytes()); err == nil || !strings.Contains(err.Error(), "unpacks to more than") {
+	if _, _, _, err := parseSitemap(buf.Bytes()); err == nil || !strings.Contains(err.Error(), "unpacks to more than") {
 		t.Errorf("a gzip bomb: %v", err)
 	}
 }

@@ -6,6 +6,10 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `sitemap.lastmod` (warning): a sitemap `<lastmod>` that is not
+  a W3C date, such as `2026-09-01 12:00:00` or a time without a zone
+  offset. Google treats such a date as invalid. The finding counts the
+  entries and quotes the first.
 - New check `meta.canonical.body` (warning): a canonical link outside the
   `<head>`. Google accepts it only in the head, and an element that cannot
   be in a head, such as a tracking `<img>` or a `<div>`, ends the head for

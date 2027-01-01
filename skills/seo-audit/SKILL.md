@@ -33,6 +33,7 @@ The built HTML is generated. Find the template, component, content file or confi
 | `index.nosnippet` | a robots meta or `X-Robots-Tag` header set by a layout or the host's config |
 | `meta.viewport.missing`, `social.og.image` | the base layout's `<head>`; the site's base URL setting for a relative `og:image` |
 | `sitemap.*` | the sitemap generator's route list |
+| `sitemap.lastmod` | the sitemap generator's date format: a day, or a time with its zone offset |
 | `links.broken`, `links.orphan` | navigation, footer, related links |
 | `hreflang.*` | the i18n head helper (see the `international` skill) |
 | `schema.*` | JSON-LD builders (see the `schema` skill) |

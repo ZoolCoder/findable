@@ -151,11 +151,12 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 			continue
 		}
 		sm.Found = true
-		urls, children, err := parseSitemap(b)
+		urls, children, badDates, err := parseSitemap(b)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", loc, err))
 			continue
 		}
+		sm.BadDates = append(sm.BadDates, badDates...)
 		if room := maxSitemapURLs - len(sm.URLs); len(urls) > room {
 			urls, truncated = urls[:room], true
 		}
@@ -182,36 +183,51 @@ var maxFollowPaths = 50000
 // maxSitemap caps a gzipped sitemap once unpacked: the protocol allows 50 MB.
 const maxSitemap = 50 << 20
 
-func parseSitemap(b []byte) (urls, children []string, err error) {
+func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, err error) {
 	if bytes.HasPrefix(b, []byte{0x1f, 0x8b}) {
 		if b, err = gunzip(b); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
+	}
+	type entry struct {
+		Loc     string  `xml:"loc"`
+		Lastmod *string `xml:"lastmod"`
 	}
 	var doc struct {
 		XMLName xml.Name
-		URLs    []struct {
-			Loc string `xml:"loc"`
-		} `xml:"url"`
-		Maps []struct {
-			Loc string `xml:"loc"`
-		} `xml:"sitemap"`
+		URLs    []entry `xml:"url"`
+		Maps    []entry `xml:"sitemap"`
 	}
 	if err := xml.Unmarshal(b, &doc); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	switch doc.XMLName.Local {
 	case "urlset", "sitemapindex":
 	default:
-		return nil, nil, fmt.Errorf("root element is <%s>, not <urlset> or <sitemapindex>", doc.XMLName.Local)
+		return nil, nil, nil, fmt.Errorf("root element is <%s>, not <urlset> or <sitemapindex>", doc.XMLName.Local)
 	}
-	for _, u := range doc.URLs {
-		urls = append(urls, strings.TrimSpace(u.Loc))
+	read := func(entries []entry) (locs []string) {
+		for _, e := range entries {
+			loc := strings.TrimSpace(e.Loc)
+			locs = append(locs, loc)
+			if e.Lastmod != nil && !w3cDatetime(strings.TrimSpace(*e.Lastmod)) {
+				badDates = append(badDates, SitemapDate{Loc: loc, Value: strings.TrimSpace(*e.Lastmod)})
+			}
+		}
+		return locs
 	}
-	for _, m := range doc.Maps {
-		children = append(children, strings.TrimSpace(m.Loc))
+	return read(doc.URLs), read(doc.Maps), badDates, nil
+}
+
+// w3cDatetime reports whether s is a date as the sitemap protocol writes
+// one: a year, a month or a day, or a day with a time and a zone offset.
+func w3cDatetime(s string) bool {
+	for _, layout := range []string{"2006", "2006-01", "2006-01-02", "2006-01-02T15:04Z07:00", "2006-01-02T15:04:05Z07:00"} {
+		if _, err := time.Parse(layout, s); err == nil {
+			return true
+		}
 	}
-	return urls, children, nil
+	return false
 }
 
 func gunzip(b []byte) ([]byte, error) {

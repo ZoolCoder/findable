@@ -268,6 +268,8 @@ func TestChecks(t *testing.T) {
 		{name: "no og image", edit: replace(home, `<meta property="og:image" content="https://example.com/og.jpg">`, ""), want: []string{"social.og.missing"}},
 		{name: "two h1", edit: replace(home, "</main>", "<h1>Two</h1></main>"), want: []string{"meta.h1.multiple"}},
 		{name: "sitemap lists a PDF", edit: replace("sitemap.xml", "</urlset>", "<url><loc>https://example.com/files/brochure.pdf</loc></url></urlset>")},
+		{name: "sitemap lastmod without a zone offset", edit: replace("sitemap.xml", "</loc>", "</loc><lastmod>2026-09-01T12:00:00</lastmod>"), want: []string{"sitemap.lastmod"}},
+		{name: "sitemap lastmod as a day", edit: replace("sitemap.xml", "</loc>", "</loc><lastmod>2026-09-01</lastmod>")},
 		{name: "sitemap does not parse", edit: func(f map[string]string) { f["sitemap.xml"] = "<nope" }, want: []string{"sitemap.invalid", "sitemap.page.missing"}},
 		{name: "hreflang pair is clean", edit: i18n(nil), target: enRo},
 		{name: "hreflang alternate does not link back", edit: i18n(map[string]string{"ro/index.html": alts("ro", "/ro", "x-default", "/")}), target: enRo,
@@ -539,6 +541,7 @@ func TestPageControlledTextIsQuoted(t *testing.T) {
 	tg.Business = &config.Business{Name: "Example", Phones: []string{"+44 1 2"}}
 	s := load(t, edit)
 	s.Robots.Body += "Disal\x1blow: /private\n"
+	s.Sitemap.BadDates = []site.SitemapDate{{Loc: "https://example.com/a\x1b[31m", Value: "today\nforged"}}
 	typo := false
 	for _, f := range Run(s, tg) {
 		typo = typo || f.Check == "robots.typo"
