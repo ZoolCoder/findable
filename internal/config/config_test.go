@@ -79,6 +79,9 @@ targets:
     queries: [{query: shop}]
   - {name: extras, provider: site, path: dist, base_url: https://e.example, schema: [{path: jobs, types: []}], noindex: [admin], max_pages: -1}
   - {name: both, provider: site, url: https://a.example, base_url: https://b.example}
+  - {name: subpath, provider: site, path: dist, base_url: https://c.example/project}
+  - {name: query, provider: site, url: "https://d.example/?page=1"}
+  - {name: slash, provider: site, url: https://f.example/}
 `))
 	if err == nil {
 		t.Fatal("invalid config accepted")
@@ -89,10 +92,14 @@ targets:
 		"ai_crawlers.search", "llms_txt.title", "needs write_dir", "queries[0] needs",
 		"schema[0] needs a path starting with /", `noindex path "admin" must start with /`, "max_pages must not be negative",
 		"base_url applies only with path",
+		`base_url "https://c.example/project" must be an origin`, `url "https://d.example/?page=1" must be an origin`,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error lacks %q:\n%v", want, err)
 		}
+	}
+	if strings.Contains(err.Error(), "f.example") {
+		t.Errorf("a trailing slash is still an origin:\n%v", err)
 	}
 }
 

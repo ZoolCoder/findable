@@ -299,8 +299,14 @@ func (t Target) validateSource(fail func(string, ...any)) {
 		if f.v == "" {
 			continue
 		}
-		if u, err := url.Parse(f.v); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		u, err := url.Parse(f.v)
+		switch {
+		case err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "":
 			fail("%s %q must be an absolute http(s) URL", f.name, f.v)
+		case strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "":
+			// Base drops the path, and every page path, canonical and
+			// sitemap entry would then be judged against the wrong root.
+			fail("%s %q must be an origin, with no path: findable judges a site from the root of its host", f.name, f.v)
 		}
 	}
 }

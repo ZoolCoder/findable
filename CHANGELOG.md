@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- `base_url` and `url` with a path, such as `https://example.com/project`,
+  are refused. The path was dropped without a word, and a correct site
+  then had every canonical, link and sitemap entry reported as wrong.
 - A directory read follows the `Sitemap:` lines in robots.txt, as a crawl
   does. A build whose sitemap is not called `sitemap.xml`, such as Astro's
   `sitemap-index.xml`, was reported as `sitemap.missing` with every page
