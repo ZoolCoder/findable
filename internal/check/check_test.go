@@ -88,6 +88,7 @@ func i18n(over map[string]string) func(map[string]string) {
 	const ro = "ro/index.html"
 	return func(f map[string]string) {
 		f[ro] = sitetest.Page("/ro", "Exemplu widgeturi pentru fiecare atelier", "Exemplu face widgeturi pentru ateliere de toate dimensiunile, livrate in Europa.", "/")
+		replace(ro, `<html lang="en">`, `<html lang="ro">`)(f)
 		replace("sitemap.xml", "</urlset>", "<url><loc>"+sitetest.Base+"/ro</loc></url></urlset>")(f)
 		replace(home, "</main>", `<a href="/ro">ro</a></main>`)(f)
 		for file, a := range map[string]string{
@@ -174,7 +175,7 @@ func TestChecks(t *testing.T) {
 			f["ro/about/index.html"] = strings.ReplaceAll(f["story/index.html"], "/story", "/ro/about")
 			replace(home, "</main>", `<a href="/ro/about">ro</a></main>`)(f)
 			replace("sitemap.xml", "</urlset>", "<url><loc>"+sitetest.Base+"/ro/about</loc></url></urlset>")(f)
-		}, target: enRo, want: []string{"hreflang.missing", "meta.description.duplicate", "meta.title.duplicate"}},
+		}, target: enRo, want: []string{"hreflang.missing", "meta.description.duplicate", "meta.lang.mismatch", "meta.title.duplicate"}},
 		{name: "about page found by AboutPage type", edit: func(f map[string]string) {
 			moveAbout(f)
 			ld("story/index.html", `{"@type":"AboutPage","name":"Story"}`)(f)
@@ -302,6 +303,16 @@ func TestChecks(t *testing.T) {
 		{name: "sitemap lastmod as a day", edit: replace("sitemap.xml", "</loc>", "</loc><lastmod>2026-09-01</lastmod>")},
 		{name: "sitemap does not parse", edit: func(f map[string]string) { f["sitemap.xml"] = "<nope" }, want: []string{"sitemap.invalid", "sitemap.page.missing"}},
 		{name: "hreflang pair is clean", edit: i18n(nil), target: enRo},
+		{name: "locale page keeps the template's lang", edit: func(f map[string]string) {
+			i18n(nil)(f)
+			replace("ro/index.html", `<html lang="ro">`, `<html lang="en">`)(f)
+		}, target: enRo, want: []string{"meta.lang.mismatch"}, pages: map[string][]string{"meta.lang.mismatch": {"/ro"}}},
+		{name: "lang with a region matches its locale", edit: func(f map[string]string) {
+			i18n(nil)(f)
+			replace("ro/index.html", `<html lang="ro">`, `<html lang="RO-ro">`)(f)
+			replace(home, `<html lang="en">`, `<html lang="en_GB">`)(f)
+		}, target: enRo},
+		{name: "lang is not compared without locales", edit: replace(about, `<html lang="en">`, `<html lang="ro">`)},
 		{name: "hreflang pair with region codes is clean", edit: i18n(map[string]string{
 			home:            alts("en-US", "/", "ro-RO", "/ro", "x-default", "/"),
 			"ro/index.html": alts("en-US", "/", "ro-RO", "/ro", "x-default", "/"),

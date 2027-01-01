@@ -57,6 +57,9 @@ func (c *run) meta() {
 		}
 		if p.Lang == "" {
 			c.add("meta.lang.missing", Warn, p.Path, "<html> has no lang attribute", `Set <html lang="..."> to the page's language.`)
+		} else if len(c.t.Locales) > 1 && !sameLanguage(p.Lang, c.locale(p.Path)) {
+			c.add("meta.lang.mismatch", Warn, p.Path, fmt.Sprintf("<html lang=%q> on a page of the %s locale, so browsers offer to translate it and screen readers read it in the wrong voice", p.Lang, c.locale(p.Path)),
+				"Set <html lang> for each locale when the page is built; a lang written once in the HTML template is the usual cause.")
 		}
 		if p.Viewport == "" {
 			c.add("meta.viewport.missing", Warn, p.Path, "the page has no viewport meta tag, so phones lay it out at desktop width", `Add <meta name="viewport" content="width=device-width, initial-scale=1">.`)
@@ -358,6 +361,16 @@ func (c *run) locale(path string) string {
 		}
 	}
 	return strings.ToLower(c.t.Locales[0])
+}
+
+// sameLanguage compares two language tags by their language alone: ro-RO
+// and ro are the same language, whatever the script or region.
+func sameLanguage(a, b string) bool {
+	language := func(tag string) string {
+		tag, _, _ = strings.Cut(strings.ReplaceAll(strings.TrimSpace(tag), "_", "-"), "-")
+		return tag
+	}
+	return strings.EqualFold(language(a), language(b))
 }
 
 // validLang accepts what Google reads in hreflang: an ISO 639-1 language,

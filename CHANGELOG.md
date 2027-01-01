@@ -6,6 +6,12 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `meta.lang.mismatch` (warning), with two or more locales: an
+  `<html lang>` in another language than the page's locale, such as
+  `lang="en"` on every page under `/ro/`. Browsers then offer to translate a
+  page that is already in the reader's language, and screen readers read it
+  in the wrong voice. Only the language is compared, so `ro-RO` matches
+  `ro`. A `lang` written once in the HTML template is the usual cause.
 - `content.thin` counts words in Chinese, Japanese and Thai. These are
   written without spaces, so a whole paragraph counted as one word and every
   page in those languages was reported as thin. A run of their characters

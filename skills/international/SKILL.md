@@ -28,7 +28,7 @@ Every page lists every language version of itself, itself included, plus `x-defa
 - Codes are ISO 639-1, optionally with an ISO 3166-1 region: `en`, `pt-br`. `uk` is Ukrainian, not the United Kingdom (`en-gb`).
 - Each locale's canonical points at itself, never at the default language.
 
-Set `locales:` in findable.yaml with the default first. findable then checks `hreflang.missing`, `self`, `xdefault`, `invalid` and `reciprocal`, and matches `noindex:` and `schema:` paths across locale prefixes.
+Set `locales:` in findable.yaml with the default first. findable then checks `hreflang.missing`, `self`, `xdefault`, `invalid` and `reciprocal`, reports a page whose `<html lang>` is in another language than its locale (`meta.lang.mismatch`: set `lang` per locale at build time, not once in the HTML template), and matches `noindex:` and `schema:` paths across locale prefixes.
 
 ## Right-to-left
 
