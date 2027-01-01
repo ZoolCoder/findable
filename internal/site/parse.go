@@ -199,13 +199,16 @@ func hollow(n *html.Node) bool {
 	return true
 }
 
-// clip cuts s to at most limit bytes, at the end of a character.
+// clip cuts s to at most limit bytes, at the end of a character. Bytes that
+// are no character are cut at the limit.
 func clip(s string, limit int) string {
 	if len(s) <= limit {
 		return s
 	}
-	for limit > 0 && !utf8.RuneStart(s[limit]) {
-		limit--
+	for back := 0; back < utf8.UTFMax && back <= limit; back++ {
+		if utf8.RuneStart(s[limit-back]) {
+			return s[:limit-back]
+		}
 	}
 	return s[:limit]
 }

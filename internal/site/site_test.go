@@ -601,6 +601,17 @@ func TestCollectSitemapQueueIsBounded(t *testing.T) {
 	}
 }
 
+// TestClipCutsAtACharacter covers the cut of a long heading: it ends on a
+// whole character, and bytes that are no character at all are still kept.
+func TestClipCutsAtACharacter(t *testing.T) {
+	if got := clip(strings.Repeat("é", 600), 1001); len(got) != 1000 {
+		t.Errorf("a cut inside a character left %d bytes, want 1000", len(got))
+	}
+	if got := clip(strings.Repeat("\x80", 2000), 1000); len(got) != 1000 {
+		t.Errorf("a heading of invalid bytes was cut to %d bytes, want 1000", len(got))
+	}
+}
+
 func TestSitemapEncoding(t *testing.T) {
 	latin1 := "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><urlset><url><loc>https://example.com/caf\xe9</loc></url></urlset>"
 	urls, _, _, err := parseSitemap([]byte(latin1))
