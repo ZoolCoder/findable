@@ -721,6 +721,29 @@ func TestPageControlledTextIsQuoted(t *testing.T) {
 	}
 }
 
+// TestSameLanguage covers the languages that go by two codes: a /no/ page
+// written in lang="nb" is not in the wrong language.
+func TestSameLanguage(t *testing.T) {
+	for _, tc := range []struct {
+		lang, locale string
+		want         bool
+	}{
+		{"ro-RO", "ro", true},
+		{"en", "ro", false},
+		{"nb", "no", true},
+		{"nb-NO", "no", true},
+		{"no", "nn", true},
+		{"iw", "he", true},
+		{"id-ID", "in", true},
+		{"fil", "tl", true},
+		{"nl", "no", false},
+	} {
+		if got := sameLanguage(tc.lang, tc.locale); got != tc.want {
+			t.Errorf("sameLanguage(%q, %q) = %v, want %v", tc.lang, tc.locale, got, tc.want)
+		}
+	}
+}
+
 // TestMixedContentNeedsHTTPS covers a site served over plain http, where
 // an http resource is not mixed content.
 func TestMixedContentNeedsHTTPS(t *testing.T) {

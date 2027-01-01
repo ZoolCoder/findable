@@ -42,7 +42,9 @@ here with what to edit.
   `lang="en"` on every page under `/ro/`. Browsers then offer to translate a
   page that is already in the reader's language, and screen readers read it
   in the wrong voice. Only the language is compared, so `ro-RO` matches
-  `ro`. A `lang` written once in the HTML template is the usual cause.
+  `ro`, and the two codes of one language match, such as `nb` on a page
+  under `/no/`. A `lang` written once in the HTML template is the usual
+  cause.
 - `content.thin` counts words in Chinese, Japanese and Thai. These are
   written without spaces, so a whole paragraph counted as one word and every
   page in those languages was reported as thin. A run of their characters

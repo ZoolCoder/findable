@@ -382,9 +382,18 @@ func (c *run) locale(path string) string {
 func sameLanguage(a, b string) bool {
 	language := func(tag string) string {
 		tag, _, _ = strings.Cut(strings.ReplaceAll(strings.TrimSpace(tag), "_", "-"), "-")
-		return tag
+		tag = strings.ToLower(tag)
+		return cmp.Or(languageAlias[tag], tag)
 	}
-	return strings.EqualFold(language(a), language(b))
+	return language(a) == language(b)
+}
+
+// languageAlias maps the codes a language also goes by to one of them:
+// Norwegian is written nb or nn and served under /no/, and he, id, yi and
+// fil replaced iw, in, ji and tl.
+var languageAlias = map[string]string{
+	"nb": "no", "nn": "no",
+	"iw": "he", "in": "id", "ji": "yi", "tl": "fil",
 }
 
 // validLang accepts what Google reads in hreflang: an ISO 639-1 language,
