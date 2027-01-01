@@ -565,6 +565,37 @@ func TestResolveUsesServedPath(t *testing.T) {
 	}
 }
 
+func TestResolveUsesBaseHref(t *testing.T) {
+	base, _ := url.Parse(sitetest.Base)
+	s := Site{Base: base}
+	page, err := Parse(strings.NewReader(`<html><head><base target="_blank"><base href="/app/"><base href="/late/"></head><body><a href="x">x</a></body></html>`), "/blog/post")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Base != "/app/" {
+		t.Fatalf("base %q, want the first <base> with an href", page.Base)
+	}
+	page.Served = "/blog/post/"
+	for _, c := range []struct{ base, href, want string }{
+		{"/app/", "pricing", "/app/pricing"},
+		{"/app/", "/pricing", "/pricing"},
+		{"/app/", "../x", "/x"},
+		{"/app/", "#top", ""},
+		{"../", "x", "/blog/x"},
+		{sitetest.Base + "/shop/", "x", "/shop/x"},
+		{"https://cdn.elsewhere.example/", "x", ""},
+		{"https://cdn.elsewhere.example/", "/x", ""},
+		{"https://cdn.elsewhere.example/", sitetest.Base + "/x", "/x"},
+		{"mailto:a@example.com", "x", "/blog/post/x"},
+		{"", "x", "/blog/post/x"},
+	} {
+		page.Base = c.base
+		if got := s.Resolve(page, c.href); got != c.want {
+			t.Errorf("base %q href %q: got %q, want %q", c.base, c.href, got, c.want)
+		}
+	}
+}
+
 func TestRobotsTypos(t *testing.T) {
 	r := ParseRobots("User agent: *\nDissallow: /a\nAlow: /a/b\nSite-map: https://example.com/s.xml\n" +
 		"Crawl-delay: 5\nHost: example.com\nContent-Signal: search=yes\nNoindex: /x\nClean-param: ref\nFollow: /\nhttps://example.com/x\n")

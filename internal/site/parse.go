@@ -42,6 +42,11 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 			}
 		case atom.Meta:
 			w.meta(n)
+		case atom.Base:
+			// Only the first <base> with an href counts.
+			if w.page.Base == "" {
+				w.page.Base = strings.TrimSpace(attr(n, "href"))
+			}
 		case atom.Link:
 			w.link(n, inBody)
 		case atom.Script:

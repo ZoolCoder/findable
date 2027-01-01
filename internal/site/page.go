@@ -110,14 +110,17 @@ type Page struct {
 	// parser moves everything after an element that cannot be in a head,
 	// such as an <img> or a <div>, into the body.
 	CanonicalInBody bool
-	MetaRobots      string
-	Viewport        string // the viewport meta tag's content
-	H1              []string
-	Hreflang        map[string]string // lower-case hreflang code to href
-	OG              map[string]string // og:title, og:image, ...
-	ImagesNoAlt     int
-	Links           []string // every href, as written
-	Words           int      // visible words in body text
+	// Base is the href of the page's <base> element: the address its
+	// relative links resolve against in place of its own.
+	Base        string
+	MetaRobots  string
+	Viewport    string // the viewport meta tag's content
+	H1          []string
+	Hreflang    map[string]string // lower-case hreflang code to href
+	OG          map[string]string // og:title, og:image, ...
+	ImagesNoAlt int
+	Links       []string // every href, as written
+	Words       int      // visible words in body text
 	// Text is the readable content as Markdown-ish plain text: headings as
 	// # lines, list items as - lines, paragraphs separated by a blank line.
 	// Navigation, headers, footers and asides are left out, and only the
@@ -206,28 +209,54 @@ func (s Site) LocalPath(from, href string) string {
 }
 
 // Resolve is LocalPath for an href written on page p: it resolves against the
-// path p is served at, which a trailing slash makes a directory.
+// path p is served at, which a trailing slash makes a directory, or against
+// the page's <base href> when it has one.
 func (s Site) Resolve(p Page, href string) string {
-	return s.LocalPath(cmp.Or(p.Served, p.Path), href)
+	abs := s.resolveOn(p, href)
+	if abs == nil {
+		return ""
+	}
+	return CleanPath(abs.Path)
+}
+
+// resolveOn resolves an href written on page p the way a browser does.
+func (s Site) resolveOn(p Page, href string) *url.URL {
+	at := *s.Base
+	at.Path = cmp.Or(p.Served, p.Path)
+	if base, ok := parseRef(p.Base); ok {
+		at = *at.ResolveReference(base)
+	}
+	return s.resolveFrom(&at, href)
 }
 
 // resolveURL resolves href against the path from, or returns nil when it
 // points elsewhere or cannot be used.
 func (s Site) resolveURL(from, href string) *url.URL {
-	ref, err := url.Parse(strings.TrimSpace(href))
-	if err != nil || (ref.Scheme != "" && ref.Scheme != "http" && ref.Scheme != "https") {
+	at := *s.Base
+	at.Path = from
+	return s.resolveFrom(&at, href)
+}
+
+func (s Site) resolveFrom(at *url.URL, href string) *url.URL {
+	ref, ok := parseRef(href)
+	if !ok {
 		return nil
 	}
-	if ref.Host == "" && ref.Path == "" {
-		return nil
-	}
-	page := *s.Base
-	page.Path = from
-	abs := page.ResolveReference(ref)
+	abs := at.ResolveReference(ref)
 	if !sameHost(abs.Host, s.Base.Host) {
 		return nil
 	}
 	return abs
+}
+
+// parseRef reads an href that names a web address: not mailto:, not a
+// fragment alone, not empty.
+func parseRef(href string) (*url.URL, bool) {
+	ref, err := url.Parse(strings.TrimSpace(href))
+	if err != nil || (ref.Scheme != "" && ref.Scheme != "http" && ref.Scheme != "https") {
+		return nil, false
+	}
+	return ref, ref.Host != "" || ref.Path != ""
 }
 
 // requestPath is the path and query of u as a client would send them, which

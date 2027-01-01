@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- A page's `<base href>` is honoured. Relative links, canonicals and
+  hreflang alternates on a page with `<base href="/">`, as Angular and
+  Flutter builds write it, were resolved against the page's own address:
+  the audit reported working links as `links.broken` and a crawl asked the
+  server for addresses that do not exist.
 - `meta.h1.missing` also reports an `<h1>` with nothing in it, which passed
   as a heading before. An `<h1>` that holds only an image counts by the
   image's alt text.

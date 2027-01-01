@@ -286,6 +286,12 @@ func TestChecks(t *testing.T) {
 		{name: "empty h1", edit: replace(home, "<h1>Example widgets for every workshop</h1>", `<h1> <span></span></h1>`), want: []string{"meta.h1.missing"}},
 		{name: "h1 that is a logo with alt text", edit: replace(home, "<h1>Example widgets for every workshop</h1>", `<h1><img src="l.png" alt="Example widgets"></h1>`)},
 		{name: "h1 that is an image without alt text", edit: replace(home, "<h1>Example widgets for every workshop</h1>", `<h1><img src="l.png" alt=""></h1>`), want: []string{"meta.h1.missing"}},
+		{name: "relative link under a base href", edit: func(f map[string]string) {
+			f["blog/post/index.html"] = strings.Replace(sitetest.Page("/blog/post", "A post about widgets", "What a widget is, how to choose one and how to look after it.", "about"),
+				"<head>", `<head><base href="/">`, 1)
+			replace(home, "</main>", `<a href="/blog/post/">Post</a></main>`)(f)
+			replace("sitemap.xml", "</urlset>", "<url><loc>"+sitetest.Base+"/blog/post</loc></url></urlset>")(f)
+		}},
 		{name: "two h1", edit: replace(home, "</main>", "<h1>Two</h1></main>"), want: []string{"meta.h1.multiple"}},
 		{name: "sitemap lists a PDF", edit: replace("sitemap.xml", "</urlset>", "<url><loc>https://example.com/files/brochure.pdf</loc></url></urlset>")},
 		{name: "sitemap lastmod without a zone offset", edit: replace("sitemap.xml", "</loc>", "</loc><lastmod>2026-09-01T12:00:00</lastmod>"), want: []string{"sitemap.lastmod"}},

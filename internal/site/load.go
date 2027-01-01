@@ -415,7 +415,7 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 				s.Pages = append(s.Pages, page)
 				// The canonical is the URL search engines index, so its
 				// status matters even when nothing else leads there.
-				if abs := s.resolveURL(cmp.Or(page.Served, page.Path), page.Canonical); abs != nil {
+				if abs := s.resolveOn(page, page.Canonical); abs != nil {
 					if lp := CleanPath(abs.Path); !seen[lp] && !LooksLikeFile(lp) {
 						if len(seen) >= maxFollowPaths {
 							capped = true
@@ -429,7 +429,7 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 					return
 				}
 				for _, href := range page.Links {
-					abs := s.resolveURL(cmp.Or(page.Served, page.Path), href)
+					abs := s.resolveOn(page, href)
 					if abs == nil {
 						continue
 					}
