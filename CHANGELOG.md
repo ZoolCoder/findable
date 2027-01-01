@@ -6,6 +6,10 @@ here with what to edit.
 
 ## Unreleased
 
+- A sitemap declared as `ISO-8859-1` or `US-ASCII` is read. It was
+  `sitemap.invalid` with a message about Go's XML decoder. Any other
+  encoding is still `sitemap.invalid`, and the message now says that a
+  sitemap must be UTF-8.
 - A canonical that writes the site's host in capitals,
   `https://Example.com/about`, is no longer `meta.canonical.host`: a host
   name reads the same in any case.

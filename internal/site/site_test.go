@@ -493,6 +493,18 @@ func TestSitemapLastmod(t *testing.T) {
 	}
 }
 
+func TestSitemapEncoding(t *testing.T) {
+	latin1 := "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><urlset><url><loc>https://example.com/caf\xe9</loc></url></urlset>"
+	urls, _, _, err := parseSitemap([]byte(latin1))
+	if err != nil || !slices.Equal(urls, []string{"https://example.com/café"}) {
+		t.Errorf("a Latin-1 sitemap: %q %v", urls, err)
+	}
+	_, _, _, err = parseSitemap([]byte(`<?xml version="1.0" encoding="Shift_JIS"?><urlset></urlset>`))
+	if err == nil || !strings.Contains(err.Error(), `"Shift_JIS"`) || !strings.Contains(err.Error(), "must be UTF-8") || strings.Contains(err.Error(), "CharsetReader") {
+		t.Errorf("an encoding that cannot be read: %v", err)
+	}
+}
+
 func TestGzipSitemap(t *testing.T) {
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)

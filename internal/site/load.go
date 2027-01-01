@@ -191,6 +191,26 @@ var maxFollowPaths = 50000
 // maxSitemap caps a gzipped sitemap once unpacked: the protocol allows 50 MB.
 const maxSitemap = 50 << 20
 
+// sitemapCharset reads a sitemap declared as Latin-1 or ASCII, which every
+// reader copes with. The protocol asks for UTF-8, so any other encoding is an
+// error that says so.
+func sitemapCharset(label string, in io.Reader) (io.Reader, error) {
+	switch strings.ToLower(strings.TrimSpace(label)) {
+	case "iso-8859-1", "latin1", "latin-1", "us-ascii", "ascii":
+		b, err := io.ReadAll(in)
+		if err != nil {
+			return nil, err
+		}
+		var utf8 strings.Builder
+		utf8.Grow(len(b))
+		for _, c := range b {
+			utf8.WriteRune(rune(c))
+		}
+		return strings.NewReader(utf8.String()), nil
+	}
+	return nil, errors.New("a sitemap must be UTF-8")
+}
+
 func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, err error) {
 	if bytes.HasPrefix(b, []byte{0x1f, 0x8b}) {
 		if b, err = gunzip(b); err != nil {
@@ -206,7 +226,9 @@ func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, er
 		URLs    []entry `xml:"url"`
 		Maps    []entry `xml:"sitemap"`
 	}
-	if err := xml.Unmarshal(b, &doc); err != nil {
+	dec := xml.NewDecoder(bytes.NewReader(b))
+	dec.CharsetReader = sitemapCharset
+	if err := dec.Decode(&doc); err != nil {
 		return nil, nil, nil, err
 	}
 	switch doc.XMLName.Local {
