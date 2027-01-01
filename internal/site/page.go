@@ -91,6 +91,7 @@ type Page struct {
 	Description string
 	Canonical   string
 	MetaRobots  string
+	Viewport    string // the viewport meta tag's content
 	H1          []string
 	Hreflang    map[string]string // lower-case hreflang code to href
 	OG          map[string]string // og:title, og:image, ...
@@ -112,13 +113,24 @@ func (p Page) Noindex() bool {
 	return hasDirective(p.MetaRobots, "noindex") || hasDirective(p.XRobots, "noindex")
 }
 
-func hasDirective(v, d string) bool {
-	for _, part := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ',' || r == ' ' }) {
-		if part == d || part == "none" {
+// Nosnippet reports whether the page forbids a text snippet, by meta tag or
+// header: nosnippet, or max-snippet:0.
+func (p Page) Nosnippet() bool {
+	for _, v := range []string{p.MetaRobots, p.XRobots} {
+		if d := directives(v); slices.Contains(d, "nosnippet") || slices.Contains(d, "max-snippet:0") {
 			return true
 		}
 	}
 	return false
+}
+
+func hasDirective(v, d string) bool {
+	parts := directives(v)
+	return slices.Contains(parts, d) || slices.Contains(parts, "none")
+}
+
+func directives(v string) []string {
+	return strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ',' || r == ' ' })
 }
 
 // Page returns the page at path.

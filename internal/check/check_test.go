@@ -186,6 +186,38 @@ func TestChecks(t *testing.T) {
 		{name: "robots blocks Googlebot", edit: func(f map[string]string) {
 			f["robots.txt"] = "User-agent: Googlebot\nDisallow: /\n"
 		}, want: []string{"robots.blocks.all", "robots.sitemap"}},
+		{name: "robots keeps Googlebot off one page", edit: func(f map[string]string) {
+			f["robots.txt"] = sitetest.Robots + "\nUser-agent: Googlebot\nDisallow: /about/\n"
+		}, want: []string{"index.blocked"}, pages: map[string][]string{"index.blocked": {"/about"}}},
+		{name: "robots keeps every crawler off one page", edit: func(f map[string]string) {
+			f["robots.txt"] = "User-agent: *\nDisallow: /about\n\nSitemap: " + sitetest.Base + "/sitemap.xml\n"
+		}, want: []string{"index.blocked"}, pages: map[string][]string{"index.blocked": {"/about"}}},
+		{name: "robots blocks a page that is noindex on purpose", edit: func(f map[string]string) {
+			f["robots.txt"] = sitetest.Robots + "\nUser-agent: Googlebot\nDisallow: /about/\n"
+			head(about, `<meta name="robots" content="noindex">`)(f)
+			replace("sitemap.xml", "<url><loc>https://example.com/about</loc></url>", "")(f)
+		}, target: func(t *config.Target) { t.Noindex = []string{"/about"} }},
+		{name: "robots disallow that a longer allow overrides", edit: func(f map[string]string) {
+			f["robots.txt"] = sitetest.Robots + "\nUser-agent: Googlebot\nDisallow: /ab\nAllow: /about/\n"
+		}},
+		{name: "nosnippet in meta robots", edit: head(about, `<meta name="robots" content="index, NoSnippet">`), want: []string{"index.nosnippet"},
+			pages: map[string][]string{"index.nosnippet": {"/about"}}},
+		{name: "max-snippet of zero", edit: head(about, `<meta name="googlebot" content="max-snippet:0">`), want: []string{"index.nosnippet"}},
+		{name: "max-snippet that allows a snippet", edit: func(f map[string]string) {
+			head(home, `<meta name="robots" content="max-snippet:50, max-image-preview:large">`)(f)
+			head(about, `<meta name="robots" content="max-snippet:-1">`)(f)
+		}},
+		{name: "nosnippet on a noindex page", edit: func(f map[string]string) {
+			head(about, `<meta name="robots" content="noindex, nosnippet">`)(f)
+			replace("sitemap.xml", "<url><loc>https://example.com/about</loc></url>", "")(f)
+		}, target: func(t *config.Target) { t.Noindex = []string{"/about"} }},
+		{name: "relative og:image", edit: replace(home, `<meta property="og:image" content="https://example.com/og.jpg">`, `<meta property="og:image" content="/og.jpg">`),
+			want: []string{"social.og.image"}},
+		{name: "protocol-relative og:image", edit: replace(home, `<meta property="og:image" content="https://example.com/og.jpg">`, `<meta property="og:image" content="//cdn.example.com/og.jpg">`),
+			want: []string{"social.og.image"}},
+		{name: "no viewport", edit: replace(about, `<meta name="viewport" content="width=device-width, initial-scale=1">`, ""), want: []string{"meta.viewport.missing"},
+			pages: map[string][]string{"meta.viewport.missing": {"/about"}}},
+		{name: "empty viewport", edit: replace(about, `content="width=device-width, initial-scale=1"`, `content=""`), want: []string{"meta.viewport.missing"}},
 		{name: "no robots.txt", edit: func(f map[string]string) { delete(f, "robots.txt") }, want: []string{"robots.missing"}},
 		{name: "AI search crawler blocked against policy", edit: func(f map[string]string) {
 			f["robots.txt"] = sitetest.Robots + "\nUser-agent: OAI-SearchBot\nDisallow: /\n"

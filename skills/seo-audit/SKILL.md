@@ -26,6 +26,9 @@ The built HTML is generated. Find the template, component, content file or confi
 | `meta.title.*`, `meta.description.*` | the page's head/meta helper or front matter |
 | `meta.canonical.host` | the site's base URL setting; a preview build that names its own host as canonical |
 | `index.noindex` | a robots meta left on by a layout, or a page that should be in the `noindex:` list |
+| `index.blocked` | a `Disallow` in the robots.txt source that matches a public page |
+| `index.nosnippet` | a robots meta or `X-Robots-Tag` header set by a layout or the host's config |
+| `meta.viewport.missing`, `social.og.image` | the base layout's `<head>`; the site's base URL setting for a relative `og:image` |
 | `sitemap.*` | the sitemap generator's route list |
 | `links.broken`, `links.orphan` | navigation, footer, related links |
 | `hreflang.*` | the i18n head helper (see the `international` skill) |
@@ -33,6 +36,8 @@ The built HTML is generated. Find the template, component, content file or confi
 
 ## 3. Judgement findable leaves to you
 
+- `index.blocked` on a page the owner wants out of search: a `Disallow` does not do that, because the URL can still be listed. Allow the crawl, add noindex and list the path in `noindex:`.
+- `index.nosnippet` can be a licensing decision (publishers use it). Ask before removing it.
 - `index.noindex` on a page may be intended (gated pages, thank-you pages). Ask the owner, then either remove the noindex or add the path to `noindex:`.
 - A long title can be right when the extra words are what people search for. Lead with those words; brand last.
 - `content.thin` is a note, not a rule: a contact page can be short. Thin service and location pages are the ones that hurt.

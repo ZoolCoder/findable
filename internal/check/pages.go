@@ -1,6 +1,7 @@
 package check
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net/url"
@@ -55,8 +56,13 @@ func (c *run) meta() {
 		if p.Lang == "" {
 			c.add("meta.lang.missing", Warn, p.Path, "<html> has no lang attribute", `Set <html lang="..."> to the page's language.`)
 		}
+		if p.Viewport == "" {
+			c.add("meta.viewport.missing", Warn, p.Path, "the page has no viewport meta tag, so phones lay it out at desktop width", `Add <meta name="viewport" content="width=device-width, initial-scale=1">.`)
+		}
 		if p.OG["og:title"] == "" || p.OG["og:image"] == "" {
 			c.add("social.og.missing", Info, p.Path, "og:title or og:image is missing, so shared links show no card", "Add og:title, og:description and a 1200x630 og:image.")
+		} else if !absoluteHTTP(p.OG["og:image"]) {
+			c.add("social.og.image", Info, p.Path, "og:image is not an absolute URL, so apps that do not resolve it show a card with no image", "Write og:image as a full https:// URL.")
 		}
 		if p.ImagesNoAlt > 0 {
 			c.add("img.alt.missing", Warn, p.Path, "images have no alt attribute", `Describe each image in alt; use alt="" for decoration.`)
@@ -81,6 +87,11 @@ func (c *run) meta() {
 	}
 	dupes("meta.title.duplicate", titles, "title")
 	dupes("meta.description.duplicate", descs, "description")
+}
+
+func absoluteHTTP(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 func (c *run) canonical(p site.Page) {
@@ -120,6 +131,12 @@ func (c *run) indexing() {
 		}
 		if listed[p.Path] {
 			c.add("index.noindex.listed", Error, p.Path, "a noindex page is in the sitemap", "Drop noindex pages from the sitemap: it lists what should be indexed.")
+		}
+	}
+	for _, p := range c.indexable {
+		if p.Nosnippet() {
+			c.add("index.nosnippet", Info, p.Path, "the page forbids snippets (nosnippet or max-snippet:0), so Google shows no description under it and keeps it out of AI Overviews",
+				"Remove the directive, or put data-nosnippet on only the parts that must not be quoted.")
 		}
 	}
 }
@@ -236,9 +253,19 @@ func (c *run) robots() {
 	if len(r.Sitemaps) == 0 {
 		c.add("robots.sitemap", Info, "", "robots.txt does not name the sitemap", "Add Sitemap: "+c.site.URL("/sitemap.xml")+".")
 	}
+	var crawlers []string
 	for _, bot := range []string{"Googlebot", "Bingbot"} {
 		if !r.Allowed(bot, "/") {
 			c.add("robots.blocks.all", Error, "", "robots.txt blocks "+bot+" from the whole site", "Remove the Disallow: / that applies to "+bot+".")
+			continue
+		}
+		crawlers = append(crawlers, bot)
+	}
+	for _, p := range c.indexable {
+		off := slices.DeleteFunc(slices.Clone(crawlers), func(bot string) bool { return r.Allowed(bot, cmp.Or(p.Served, p.Path)) })
+		if len(off) > 0 {
+			c.add("index.blocked", Warn, p.Path, "robots.txt keeps "+strings.Join(off, " and ")+" off a page that asks to be indexed: the page cannot be read, and its bare URL can still be listed",
+				"Remove the Disallow rule that matches it. To keep the page out of search, let it be crawled, give it noindex and list the path in noindex:.")
 		}
 	}
 }

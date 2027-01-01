@@ -64,6 +64,23 @@ func TestNoindexFromHeader(t *testing.T) {
 	}
 }
 
+func TestNosnippet(t *testing.T) {
+	for _, c := range []struct {
+		page Page
+		want bool
+	}{
+		{Page{XRobots: "googlebot: NOSNIPPET"}, true},
+		{Page{MetaRobots: "index,max-snippet:0"}, true},
+		{Page{MetaRobots: "max-snippet:50", XRobots: "max-snippet:-1"}, false},
+		{Page{MetaRobots: "none"}, false},
+		{Page{}, false},
+	} {
+		if got := c.page.Nosnippet(); got != c.want {
+			t.Errorf("%+v Nosnippet() = %v", c.page, got)
+		}
+	}
+}
+
 func TestLocalPath(t *testing.T) {
 	base, _ := url.Parse("https://example.com")
 	s := Site{Base: base}

@@ -6,6 +6,13 @@ here with what to edit.
 
 ## Unreleased
 
+- New checks. `index.blocked` (warning): a page that asks to be indexed and
+  that robots.txt keeps Googlebot or Bingbot off. `index.nosnippet`
+  (information): an indexable page with `nosnippet` or `max-snippet:0`.
+  `meta.viewport.missing` (warning): no viewport meta tag.
+  `social.og.image` (information): an `og:image` that is not an absolute
+  URL. A site that was clean can report these after the upgrade; `ignore:`
+  takes each id.
 - `hreflang.invalid` accepts a language with a script and a region, such as
   `zh-Hant-TW`, which it reported as not a language code. A code that ends in
   a hyphen, such as `en-`, is now reported.

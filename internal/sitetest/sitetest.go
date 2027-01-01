@@ -35,7 +35,7 @@ func Page(path, title, desc string, links ...string) string {
 	for _, l := range links {
 		fmt.Fprintf(&a, `<a href="%s">%s</a> `, l, l)
 	}
-	return `<!doctype html><html lang="en"><head><title>` + title + `</title>
+	return `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>` + title + `</title>
 <meta name="description" content="` + desc + `">
 <link rel="canonical" href="` + Base + path + `">
 <meta property="og:title" content="` + title + `"><meta property="og:image" content="` + Base + `/og.jpg">
