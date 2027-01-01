@@ -102,6 +102,9 @@ type Page struct {
 	Lang        string
 	Title       string
 	Description string
+	// Insecure holds the http:// address of each script, stylesheet, frame
+	// and media file the page loads.
+	Insecure []string
 	// EmptyRoot is the id of the element a JavaScript app draws into, when
 	// the HTML leaves it empty.
 	EmptyRoot string

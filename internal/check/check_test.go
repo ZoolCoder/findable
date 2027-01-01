@@ -181,6 +181,14 @@ func TestChecks(t *testing.T) {
 			replace(about, "<main>", `<div id="app"><main>`)(f)
 			replace(about, "</main>", `</main></div><script type="module" src="/a.js"></script>`)(f)
 		}},
+		{name: "script loaded over http", edit: head(about, `<script src="http://cdn.example.net/w.js"></script>`), want: []string{"content.mixed"}},
+		{name: "stylesheet loaded over http", edit: head(about, `<link rel="stylesheet" href="HTTP://cdn.example.net/a.css">`), want: []string{"content.mixed"}},
+		{name: "image and frame loaded over http", edit: replace(about, "</main>", `<img src="http://example.com/a.png" alt="a"><iframe src="http://maps.example.net/e" title="map"></iframe></main>`),
+			want: []string{"content.mixed"}},
+		{name: "https resources and a link to an http site", edit: func(f map[string]string) {
+			head(about, `<script src="https://cdn.example.net/w.js"></script><link rel="stylesheet" href="//cdn.example.net/a.css"><link rel="preconnect" href="http://cdn.example.net">`)(f)
+			replace(about, "</main>", `<a href="http://other.example.net/">another site</a><img src="/a.png" alt="a"></main>`)(f)
+		}},
 		{name: "icon link with no name", edit: replace(home, "</main>", `<a href="/about"><svg viewBox="0 0 1 1"><path d="M0 0"/></svg></a><a href="https://x.com/example"><img src="/x.png" alt=""></a></main>`),
 			want: []string{"links.text.missing"}},
 		{name: "links named by label, alt or svg title", edit: replace(home, "</main>", `<a href="/about" aria-label="About us"><svg></svg></a>
@@ -678,7 +686,7 @@ func TestPageControlledTextIsQuoted(t *testing.T) {
 	article := `{"@type":["X\u001b[31m","Article"],"datePublished":"x\u001b[31mforged\nrow"}`
 	edit := func(f map[string]string) {
 		ld(about, `[{"@type":"Organization\u001b[31m","name":"Example","telephone":"+44\nforged"},`+article+`]`)(f)
-		replace(home, "</main>", "<a href=\"mailto:a\x1b[31m\nforged\"><svg></svg></a></main>")(f)
+		replace(home, "</main>", "<a href=\"mailto:a\x1b[31m\nforged\"><svg></svg></a><img alt=\"a\" src=\"http://a\x1b[31m\nforged\"></main>")(f)
 	}
 	tg := target()
 	tg.Business = &config.Business{Name: "Example", Phones: []string{"+44 1 2"}}
@@ -699,6 +707,28 @@ func TestPageControlledTextIsQuoted(t *testing.T) {
 	if !link {
 		t.Error("the link with no text was not reported, so its quoting is not tested")
 	}
+}
+
+// TestMixedContentNeedsHTTPS covers a site served over plain http, where
+// an http resource is not mixed content.
+func TestMixedContentNeedsHTTPS(t *testing.T) {
+	edit := head(about, `<script src="http://cdn.example.net/w.js"></script>`)
+	s := load(t, edit)
+	if got := checks(Run(s, target())); !slices.Contains(got, "content.mixed") {
+		t.Fatalf("an https site that loads an http script: got %v, want content.mixed", got)
+	}
+	s.Base, _ = url.Parse("http://example.com")
+	if got := checks(Run(s, target())); slices.Contains(got, "content.mixed") {
+		t.Errorf("an http site was told about mixed content: %v", got)
+	}
+}
+
+func checks(fs []Finding) []string {
+	var ids []string
+	for _, f := range fs {
+		ids = append(ids, f.Check)
+	}
+	return ids
 }
 
 // TestUnreadableSitemapIsNotMissing covers a sitemap named in robots.txt that

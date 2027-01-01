@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- New check `content.mixed` (warning): a page of an `https` site that loads
+  a script, stylesheet, frame, image or media file over `http://`. A browser
+  blocks such a script, stylesheet or frame and upgrades or drops an image,
+  so the page people get is not the page that was built. The finding names
+  the first such address.
 - New check `schema.faq.items` (warning): a `FAQPage` block with no
   `mainEntity`, a question with no `name`, or a question whose
   `acceptedAnswer` carries no `text`. Such a block marks up a question with

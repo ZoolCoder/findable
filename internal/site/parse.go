@@ -31,6 +31,10 @@ type walker struct {
 func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 	if n.Type == html.ElementNode {
 		switch n.DataAtom {
+		case atom.Script, atom.Img, atom.Iframe, atom.Source, atom.Video, atom.Audio, atom.Embed:
+			w.insecure(attr(n, "src"))
+		}
+		switch n.DataAtom {
 		case atom.Html:
 			w.page.Lang = attr(n, "lang")
 		case atom.Head:
@@ -119,7 +123,17 @@ func (w *walker) link(n *html.Node, inBody bool) {
 			if lang := attr(n, "hreflang"); lang != "" {
 				w.page.Hreflang[strings.ToLower(lang)] = href
 			}
+		case "stylesheet":
+			w.insecure(href)
 		}
+	}
+}
+
+// insecure notes a resource the page loads over plain http.
+func (w *walker) insecure(src string) {
+	const plain = "http://"
+	if s := strings.TrimSpace(src); len(s) > len(plain) && strings.EqualFold(s[:len(plain)], plain) {
+		w.page.Insecure = distinct(w.page.Insecure, s)
 	}
 }
 

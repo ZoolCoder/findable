@@ -78,6 +78,10 @@ func (c *run) meta() {
 		if p.ImagesNoAlt > 0 {
 			c.add("img.alt.missing", Warn, p.Path, "images have no alt attribute", `Describe each image in alt; use alt="" for decoration.`)
 		}
+		if n := len(p.Insecure); n > 0 && c.site.Base.Scheme == "https" {
+			c.add("content.mixed", Warn, p.Path, fmt.Sprintf("%d of the page's resources load over http://, the first %q: on an https page a browser blocks such a script, stylesheet or frame, and upgrades or drops an image", n, p.Insecure[0]),
+				"Load every script, stylesheet, frame, image and media file over https://.")
+		}
 		if n := len(p.LinksNoText); n > 0 {
 			c.add("links.text.missing", Warn, p.Path, fmt.Sprintf("no text, image alt or label on %d of the page's links, the first to %q: a search engine and a screen reader cannot tell where such a link leads", n, p.LinksNoText[0]),
 				"Give the link words, or an aria-label when it shows only an icon; give a linked image an alt that says where the link goes.")
