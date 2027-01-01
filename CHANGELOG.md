@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- A robots rule written with a space after its colon is read as one rule.
+  `max-image-preview: none` was taken for `none` and the page reported as
+  `index.noindex`, an error, and `max-snippet: 0` was not `index.nosnippet`.
 - A page's `<base href>` is honoured. Relative links, canonicals and
   hreflang alternates on a page with `<base href="/">`, as Angular and
   Flutter builds write it, were resolved against the page's own address:

@@ -132,7 +132,7 @@ func (c *run) indexing() {
 			continue
 		}
 		how := "meta robots"
-		if strings.Contains(strings.ToLower(p.XRobots), "noindex") || strings.Contains(strings.ToLower(p.XRobots), "none") {
+		if (site.Page{XRobots: p.XRobots}).Noindex() {
 			how = "the X-Robots-Tag header"
 		}
 		if !c.allowedNoindex(p.Path) {

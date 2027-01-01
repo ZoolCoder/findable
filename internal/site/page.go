@@ -170,8 +170,19 @@ func hasDirective(v, d string) bool {
 	return slices.Contains(parts, d) || slices.Contains(parts, "none")
 }
 
+// directives splits a robots value into its rules. A max-* rule may be
+// written with a space after its colon: "max-image-preview: none" is one
+// rule, and its none is not the none that means noindex.
 func directives(v string) []string {
-	return strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ',' || r == ' ' })
+	var out []string
+	for _, part := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+		if n := len(out); n > 0 && strings.HasPrefix(out[n-1], "max-") && strings.HasSuffix(out[n-1], ":") {
+			out[n-1] += part
+			continue
+		}
+		out = append(out, part)
+	}
+	return out
 }
 
 // Page returns the page at path.

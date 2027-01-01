@@ -565,6 +565,27 @@ func TestResolveUsesServedPath(t *testing.T) {
 	}
 }
 
+func TestRobotsRulesWithASpaceAfterTheColon(t *testing.T) {
+	for _, c := range []struct {
+		value              string
+		noindex, nosnippet bool
+	}{
+		{"max-image-preview: none", false, false},
+		{"index,follow,max-image-preview:\tnone , max-video-preview: -1", false, false},
+		{"max-snippet: 0", false, true},
+		{"max-snippet: 0, none", true, true},
+		{"unavailable_after: 25 Jun 2027 15:00:00 PST", false, false},
+		{"NOINDEX NOFOLLOW", true, false},
+		{"none", true, false},
+	} {
+		for _, p := range []Page{{MetaRobots: c.value}, {XRobots: c.value}} {
+			if p.Noindex() != c.noindex || p.Nosnippet() != c.nosnippet {
+				t.Errorf("%q: noindex %v nosnippet %v, want %v %v", c.value, p.Noindex(), p.Nosnippet(), c.noindex, c.nosnippet)
+			}
+		}
+	}
+}
+
 func TestResolveUsesBaseHref(t *testing.T) {
 	base, _ := url.Parse(sitetest.Base)
 	s := Site{Base: base}
