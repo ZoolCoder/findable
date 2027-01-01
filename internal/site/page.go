@@ -43,6 +43,10 @@ type Site struct {
 	// Skipped lists the paths robots.txt keeps findable out of, whether the
 	// path was queued or a redirect led to it.
 	Skipped []string
+	// Files holds the paths that are files and not pages: every file of a
+	// directory read that is not HTML, and in a crawl each URL with a file
+	// extension that answered 200 with something other than HTML.
+	Files map[string]bool
 	// Shadowed maps a path a directory read found two files for to the file
 	// that was dropped: the other file is the page, as a server answers.
 	Shadowed map[string]string

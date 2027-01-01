@@ -76,7 +76,7 @@ func (c *run) llms() {
 	}
 	for _, m := range mdLink.FindAllStringSubmatch(f.Body, -1) {
 		lp := c.site.LocalPath("/", m[1])
-		if lp == "" || site.LooksLikeFile(lp) {
+		if lp == "" || c.isFile(lp) {
 			continue
 		}
 		if _, ok := c.site.Page(lp); !ok {

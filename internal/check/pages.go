@@ -149,6 +149,16 @@ func (c *run) indexing() {
 	}
 }
 
+// isFile reports whether a path is a file a page may link to or a sitemap
+// list, and not a page: the read found it as one, or its extension says so.
+// A page wins, so that /blog/using-node.js is not taken for a script.
+func (c *run) isFile(lp string) bool {
+	if _, ok := c.site.Page(lp); ok {
+		return false
+	}
+	return c.site.Files[lp] || site.LooksLikeFile(lp)
+}
+
 // links checks internal links. A directory read knows every page, so a link
 // to a path with no page is broken; a live crawl only knows what it fetched.
 func (c *run) links() {
@@ -156,7 +166,7 @@ func (c *run) links() {
 	for _, p := range c.site.Pages {
 		for _, href := range p.Links {
 			lp := c.site.Resolve(p, href)
-			if lp == "" || site.LooksLikeFile(lp) {
+			if lp == "" || c.isFile(lp) {
 				continue
 			}
 			if lp != p.Path {
@@ -210,7 +220,7 @@ func (c *run) sitemap() {
 			c.add("sitemap.url.host", Error, "", "the sitemap lists URLs on another host", "List only URLs on "+c.site.Base.String()+".")
 		case !strings.HasPrefix(u, c.site.Base.Scheme+"://"+c.site.Base.Host):
 			c.add("sitemap.url.host", Warn, lp, "the sitemap URL is not on the canonical origin "+c.site.Base.String(), "List each page by its canonical URL.")
-		case site.LooksLikeFile(lp):
+		case c.isFile(lp):
 			// PDFs, images and video are valid sitemap entries; nothing to check.
 		default:
 			if p, ok := c.site.Page(lp); ok {

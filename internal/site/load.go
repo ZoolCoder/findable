@@ -33,15 +33,19 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 		return Site{}, fmt.Errorf("read %s: %w", dir, err)
 	}
 	defer func() { _ = root.Close() }()
-	s := Site{Base: base, Failed: map[string]string{}, Shadowed: map[string]string{}}
+	s := Site{Base: base, Failed: map[string]string{}, Shadowed: map[string]string{}, Files: map[string]bool{}}
 	s.Robots = readFile(root, "robots.txt")
 	s.LLMs = readFile(root, "llms.txt")
 	s.LLMsFull = readFile(root, "llms-full.txt")
 	s.Sitemap = dirSitemap(root, base, ParseRobots(s.Robots.Body).Sitemaps)
 
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() || !strings.HasSuffix(name, ".html") || slices.Contains(Skip, path.Base(name)) {
+		if err != nil || !d.Type().IsRegular() || slices.Contains(Skip, path.Base(name)) {
 			return err
+		}
+		if !strings.HasSuffix(name, ".html") {
+			s.Files[escapeControls("/"+name)] = true
+			return nil
 		}
 		b, err := root.ReadFile(name)
 		if err != nil {
@@ -279,7 +283,7 @@ func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 	c.Client = sameHostClient(client, base, Robots{})
 	c.Max = cmpOr(c.Max, 300)
 	c.Workers = cmpOr(c.Workers, 4)
-	s := Site{Base: base, Live: true, Failed: map[string]string{}, Hops: map[string][]Hop{}}
+	s := Site{Base: base, Live: true, Failed: map[string]string{}, Hops: map[string][]Hop{}, Files: map[string]bool{}}
 
 	robots, err := c.text(ctx, s.URL("/robots.txt"), maxBody)
 	if err != nil && !errors.Is(err, errNotFound) {
@@ -390,6 +394,10 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 					s.Skipped = append(s.Skipped, f.path)
 					return
 				}
+				if r.file {
+					s.Files[f.path] = true
+					return
+				}
 				if r.why != "" {
 					s.Failed[f.path] = r.why
 					// A same-host redirect to another page: read that page.
@@ -460,6 +468,8 @@ type fetched struct {
 	finalRaw string
 	hops     []Hop
 	why      string
+	// file is set when the URL answers 200 with a file that is not HTML.
+	file bool
 	// disallowed is set when the page redirects to a path robots.txt keeps
 	// findable out of: the page is skipped, not failed.
 	disallowed bool
@@ -489,6 +499,9 @@ func (c Crawler) page(ctx context.Context, f fetch, rules Robots) fetched {
 		return r
 	}
 	if !strings.Contains(resp.Header.Get("Content-Type"), "html") {
+		// A document, a feed or a calendar file a page links to is not a
+		// page that failed. Without an extension, it was meant as a page.
+		r.file = path.Ext(f.path) != ""
 		r.why = "is not HTML (" + resp.Header.Get("Content-Type") + ")"
 		return r
 	}

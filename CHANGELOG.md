@@ -6,6 +6,14 @@ here with what to edit.
 
 ## Unreleased
 
+- A link to a file the site holds is not a broken link. Only a short list
+  of extensions counted as files, so a link to a `.docx`, an `.ics` or an
+  `.rss` feed that is in the build was reported as `links.broken`, and on a
+  crawl as `crawl.failed`. A directory read now knows every file of the
+  build, and a crawl takes a URL with an extension that answers 200 with
+  something other than HTML for the file it is. A page whose path ends
+  like a file, such as `/blog/using-node.js`, is checked as a page. A link
+  to a file the build lacks is still `links.broken`.
 - A crawl that follows links asks for each link as the page wrote it. It
   asked for `/about` when the link said `/about.html`, and for `/blog`
   when it said `/blog/`: on a plain static server the first is a 404, so a

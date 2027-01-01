@@ -985,7 +985,11 @@ func TestCrawlRequestsLinksAsWritten(t *testing.T) {
 	client := &http.Client{Transport: fakeSite(func(req *http.Request) (int, http.Header, string) {
 		switch req.URL.Path {
 		case "/":
-			return 200, htmlHeader(), sitetest.Page("/", "Home", "Home page", "/about.html?ref=home#team", "/blog/", "/old")
+			return 200, htmlHeader(), sitetest.Page("/", "Home", "Home page", "/about.html?ref=home#team", "/blog/", "/old", "/price.docx", "/plain")
+		case "/price.docx":
+			return 200, http.Header{"Content-Type": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}}, "PK"
+		case "/plain":
+			return 200, http.Header{"Content-Type": {"text/plain"}}, "text"
 		case "/old":
 			return 301, redirectTo("/moved.html"), ""
 		case "/moved.html":
@@ -1004,6 +1008,10 @@ func TestCrawlRequestsLinksAsWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !got.Files["/price.docx"] || len(got.Files) != 1 || got.Failed["/plain"] == "" {
+		t.Errorf("files %v failed %v: want the document as a file and the extensionless text as a failure", got.Files, got.Failed)
+	}
+	delete(got.Failed, "/plain")
 	slices.Sort(asked)
 	// /moved.html is read twice: as the end of the redirect from /old, then as a page of its own.
 	if want := []string{"/about.html", "/blog/", "/legal.html", "/moved.html", "/moved.html"}; !slices.Equal(asked, want) {

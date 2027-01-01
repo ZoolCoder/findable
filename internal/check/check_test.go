@@ -177,6 +177,16 @@ func TestChecks(t *testing.T) {
 		}},
 		{name: "no about page", edit: moveAbout, want: []string{"about.missing"}},
 		{name: "broken link", edit: replace(home, "</main>", `<a href="/nope">x</a></main>`), want: []string{"links.broken"}},
+		{name: "link to a document the build holds", edit: func(f map[string]string) {
+			replace(home, "</main>", `<a href="/files/price%20list.docx">x</a> <a href="/feed.rss">y</a></main>`)(f)
+			f["files/price list.docx"], f["feed.rss"] = "PK", "<rss/>"
+		}},
+		{name: "link to a document the build lacks", edit: replace(home, "</main>", `<a href="/files/gone.docx">x</a></main>`), want: []string{"links.broken"}},
+		{name: "page whose path ends like a script", edit: func(f map[string]string) {
+			replace(home, "</main>", `<a href="/blog/using-node.js/">x</a></main>`)(f)
+			replace("sitemap.xml", "</urlset>", "<url><loc>https://example.com/blog/using-node.js</loc></url></urlset>")(f)
+			f["blog/using-node.js/index.html"] = sitetest.Page("/blog/using-node.js", "Using Node.js in the workshop", "How the workshop uses Node.js to plan every widget order.", "/")
+		}},
 		{name: "orphan", edit: replace(home, `<a href="/about">/about</a>`, ""), want: []string{"links.orphan"}},
 		{name: "no sitemap", edit: func(f map[string]string) {
 			delete(f, "sitemap.xml")
@@ -249,6 +259,9 @@ func TestChecks(t *testing.T) {
 		{name: "no llms.txt and none configured", target: func(t *config.Target) { t.LLMsTxt = nil }, want: []string{"ai.llms.missing"}},
 		{name: "llms.txt present, no llms-full.txt, full not set", edit: func(f map[string]string) { f["llms.txt"] = "# Example\n" }, want: []string{"ai.llms.full.missing"}},
 		{name: "llms.txt present, full set", target: func(t *config.Target) { t.LLMsTxt.Full = true }, edit: func(f map[string]string) { f["llms.txt"] = "# Example\n" }},
+		{name: "llms.txt links a markdown copy the build holds", target: func(t *config.Target) { t.LLMsTxt.Full = true }, edit: func(f map[string]string) {
+			f["llms.txt"], f["about.md"] = "# Example\n\n- [About](https://example.com/about.md)\n", "# About\n"
+		}},
 		{name: "llms.txt malformed with a dead link", edit: func(f map[string]string) {
 			f["llms.txt"] = "Example\n\n- [About](https://example.com/about)\n- [Gone](/gone)\n"
 		}, want: []string{"ai.llms.format", "ai.llms.full.missing", "ai.llms.link"}},
