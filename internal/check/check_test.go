@@ -227,6 +227,9 @@ func TestChecks(t *testing.T) {
 			want: []string{"hreflang.self"}, pages: map[string][]string{"hreflang.self": {"/about"}}},
 		{name: "hreflang code is not a language", edit: i18n(map[string]string{home: alts("en", "/", "ro", "/ro", "english", "/", "x-default", "/")}), target: enRo,
 			want: []string{"hreflang.invalid"}},
+		{name: "hreflang code with a script and a region", edit: i18n(map[string]string{home: alts("en", "/", "ro", "/ro", "zh-Hant-TW", "/", "x-default", "/")}), target: enRo},
+		{name: "hreflang code ends in a hyphen", edit: i18n(map[string]string{home: alts("en", "/", "ro", "/ro", "en-", "/", "x-default", "/")}), target: enRo,
+			want: []string{"hreflang.invalid"}},
 		{name: "hreflang missing", target: func(t *config.Target) { t.Locales = []string{"en", "ro"} }, want: []string{"hreflang.missing"}},
 		{name: "thin content", target: func(t *config.Target) { t.MinWords = 1000 }, want: []string{"content.thin"}},
 		{name: "invalid JSON-LD", edit: ld(home, "{broken"), want: []string{"schema.invalid.json"}},
@@ -421,8 +424,8 @@ func TestLiveCrawlFindings(t *testing.T) {
 }
 
 func TestValidLang(t *testing.T) {
-	for code, want := range map[string]bool{"en": true, "pt-br": true, "zh-hant": true,
-		"eng": false, "e1": false, "en-1": false, "en-us-x": false, "EN": false} {
+	for code, want := range map[string]bool{"en": true, "pt-br": true, "zh-hant": true, "zh-hant-tw": true,
+		"eng": false, "e1": false, "en-1": false, "en-us-x": false, "EN": false, "en-": false, "zh-tw-hant": false, "zh-hant-tw-x": false, "": false} {
 		if got := validLang(code); got != want {
 			t.Errorf("validLang(%q) = %v", code, got)
 		}

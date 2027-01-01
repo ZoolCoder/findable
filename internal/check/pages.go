@@ -263,7 +263,7 @@ func (c *run) hreflang() {
 		}
 		for code, href := range p.Hreflang {
 			if code != "x-default" && !validLang(code) {
-				c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %q is not a language code", code), "Use ISO 639-1 codes, optionally with a region: en, ro, pt-br.")
+				c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %q is not a language code", code), "Use an ISO 639-1 language, optionally with a script and a region: en, pt-br, zh-hant-tw.")
 				continue
 			}
 			other, ok := c.site.Page(c.site.Resolve(p, href))
@@ -287,9 +287,20 @@ func (c *run) locale(path string) string {
 	return strings.ToLower(c.t.Locales[0])
 }
 
+// validLang accepts what Google reads in hreflang: an ISO 639-1 language,
+// then an optional four-letter script, then an optional two-letter region.
 func validLang(code string) bool {
-	lang, region, _ := strings.Cut(code, "-")
-	return len(lang) == 2 && isLetters(lang) && (region == "" || len(region) == 2 && isLetters(region) || len(region) == 4 && isLetters(region))
+	parts := strings.Split(code, "-")
+	if len(parts[0]) != 2 || !isLetters(parts[0]) {
+		return false
+	}
+	rest := parts[1:]
+	for _, n := range []int{4, 2} {
+		if len(rest) > 0 && len(rest[0]) == n && isLetters(rest[0]) {
+			rest = rest[1:]
+		}
+	}
+	return len(rest) == 0
 }
 
 func isLetters(s string) bool {

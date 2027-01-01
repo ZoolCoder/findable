@@ -4,6 +4,12 @@ Notable changes, newest first. Versions follow [semver](https://semver.org);
 before 1.0 a minor bump may change the config format, and any that does says so
 here with what to edit.
 
+## Unreleased
+
+- `hreflang.invalid` accepts a language with a script and a region, such as
+  `zh-Hant-TW`, which it reported as not a language code. A code that ends in
+  a hyphen, such as `en-`, is now reported.
+
 ## 0.2.1 - 2026-12-09
 
 - toolshell v0.5.0. The plan, saved plans and exit codes now come from its
