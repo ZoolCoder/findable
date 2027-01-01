@@ -612,6 +612,18 @@ func TestClipCutsAtACharacter(t *testing.T) {
 	}
 }
 
+// TestSitemapParseErrorIsQuoted: the XML parser's message repeats the
+// sitemap's own text, so it is quoted like the rest of what a site sends.
+func TestSitemapParseErrorIsQuoted(t *testing.T) {
+	_, _, _, err := parseSitemap([]byte("<urlset><url></ur\u009b31ml\u202e></urlset>"))
+	if err == nil {
+		t.Fatal("a sitemap with a broken end tag was read without an error")
+	}
+	if strings.ContainsAny(err.Error(), "\u009b\u202e") {
+		t.Errorf("the error carries a raw control character: %q", err.Error())
+	}
+}
+
 func TestSitemapEncoding(t *testing.T) {
 	latin1 := "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><urlset><url><loc>https://example.com/caf\xe9</loc></url></urlset>"
 	urls, _, _, err := parseSitemap([]byte(latin1))

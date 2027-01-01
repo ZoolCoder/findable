@@ -253,6 +253,10 @@ func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, er
 		return sitemapCharset(label, in)
 	}
 	if err := dec.Decode(&doc); err != nil {
+		// A syntax error repeats the sitemap's own text.
+		if syntax := (*xml.SyntaxError)(nil); errors.As(err, &syntax) {
+			err = fmt.Errorf("%q", err.Error())
+		}
 		return nil, nil, nil, err
 	}
 	switch doc.XMLName.Local {

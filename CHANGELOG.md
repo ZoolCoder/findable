@@ -28,7 +28,8 @@ here with what to edit.
 - A sitemap that could not be read is named in quotes, as every other
   value a site controls is. A `Sitemap:` line of `robots.txt` reached
   the `sitemap.invalid` message as written, control characters included,
-  and a live crawl named the sitemap twice.
+  and a live crawl named the sitemap twice. The message of an XML syntax
+  error, which repeats the sitemap's own text, is quoted as well.
 - A sitemap that declares its encoding more than once is refused. Each
   declaration converted the rest of the file again and could double it, so
   a gzipped sitemap of a few hundred bytes could take gigabytes of memory.
