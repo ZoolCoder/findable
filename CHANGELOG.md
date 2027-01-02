@@ -280,6 +280,9 @@ here with what to edit.
 - `hreflang.invalid` accepts a language with a script and a region, such as
   `zh-Hant-TW`, which it reported as not a language code. A code that ends in
   a hyphen, such as `en-`, is now reported.
+- Built with Go 1.26.12, which fixes five vulnerabilities in `net/http` and
+  `mime/multipart` that a crawl or `findable ui` could reach (GO-2026-7037,
+  GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052).
 
 ## 0.2.1 - 2026-12-09
 
