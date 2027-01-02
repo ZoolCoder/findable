@@ -354,6 +354,34 @@ func TestReplaceBlockSurvivesAnUnterminatedStart(t *testing.T) {
 	}
 }
 
+// TestBlockPastTheRobotsLimitIsManual: a block that ends past the bytes
+// crawlers read holds for no one. It was written there, and the next audit
+// asked for it again.
+func TestBlockPastTheRobotsLimitIsManual(t *testing.T) {
+	block := RobotsBlock(config.AICrawlers{Training: "block"}.Policies())
+	filler := strings.Repeat("# filler\n", site.MaxRobots/9+1)
+	for _, c := range []struct{ name, body, want string }{
+		{"the block would be appended past it", sitetest.Robots + filler, "MANUAL robots.txt"},
+		{"the block is already past it", sitetest.Robots + filler + "\n" + block, "MANUAL robots.txt"},
+		{"the block is before it", sitetest.Robots + "\n" + block + filler, ""},
+		{"an old block before it", sitetest.Robots + "\n" + blockStart + "\nUser-agent: Foo\n" + blockEnd + "\n" + filler, "UPDATE robots.txt"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tg, root := fixture(t)
+			if err := os.WriteFile(filepath.Join(root, "public", "robots.txt"), []byte(c.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			actions, err := robotsAction(site.Site{}, tg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(ops(actions), ", "); got != c.want {
+				t.Fatalf("plan %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 func TestPlanRefusesUnpairedRobotsMarkers(t *testing.T) {
 	tg, root := fixture(t)
 	robots := filepath.Join(root, "public", "robots.txt")

@@ -64,6 +64,9 @@ type Hop struct {
 type File struct {
 	Found bool
 	Body  string
+	// Cut is set when the file is larger than what is read of it, and Body
+	// holds the whole lines of the part that was read.
+	Cut bool
 }
 
 // Sitemap is the URL list, flattened across a sitemap index.
