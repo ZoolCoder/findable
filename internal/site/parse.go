@@ -31,6 +31,11 @@ func Parse(r io.Reader, path string) (Page, error) {
 // maxHeading is the most of a heading the page keeps, in bytes.
 const maxHeading = 1000
 
+// maxH1 is how many <h1> a page keeps. A page is meant to have one, and the
+// checks ask whether there is none, one or more: a page of half a million
+// headings kept a thousand bytes for each.
+const maxH1 = 100
+
 type walker struct {
 	page *Page
 	// seen is what distinct has put in each list.
@@ -86,8 +91,10 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 				w.page.EmptyRoot = id
 			}
 		case atom.H1:
-			h := w.heading(n)
-			w.page.H1 = append(w.page.H1, clip(cmp.Or(h.text, h.alt), maxHeading))
+			if len(w.page.H1) < maxH1 {
+				h := w.heading(n)
+				w.page.H1 = append(w.page.H1, clip(cmp.Or(h.text, h.alt), maxHeading))
+			}
 		case atom.Img:
 			if _, ok := attrOK(n, "alt"); !ok && attr(n, "role") != "presentation" && attr(n, "aria-hidden") != "true" {
 				w.page.ImagesNoAlt++

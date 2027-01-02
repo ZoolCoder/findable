@@ -681,6 +681,18 @@ func TestHeadingInsideAHeading(t *testing.T) {
 	}
 }
 
+// TestPageKeepsAHundredHeadings: a page of thousands of <h1> kept a thousand
+// bytes for each of them, and the checks only ask whether it has none, one
+// or more.
+func TestPageKeepsAHundredHeadings(t *testing.T) {
+	const written = 2000
+	doc := "<html><body>" + strings.Repeat("<h1>"+strings.Repeat("x", 1000)+"</h1>", written) + "</body></html>"
+	p, err := Parse(strings.NewReader(doc), "/")
+	if err != nil || len(p.H1) != maxH1 {
+		t.Fatalf("%d <h1> were kept of %d, want %d: %v", len(p.H1), written, maxH1, err)
+	}
+}
+
 // TestSitemapErrorQuotesItsAddress covers a robots.txt that names a sitemap
 // with terminal control characters in its address.
 func TestSitemapErrorQuotesItsAddress(t *testing.T) {

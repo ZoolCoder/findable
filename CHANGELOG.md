@@ -30,9 +30,13 @@ here with what to edit.
   then one finding with the number of the rest. A file that spelt one slip
   thousands of ways got a finding for each. The same key in another case is
   now one key.
-- A page that puts one `<h1>` inside another is read once. Each heading used
-  to copy all the text inside it, so 250 headings around 5 MB of text took
-  4.5 seconds to read, and now take 0.13. The headings reported are the same.
+- A page that puts one `<h1>` inside another is read once, and a page keeps
+  its first hundred `<h1>`. Each heading used to copy all the text inside it,
+  so 250 headings nested around 5 MB of text took 32 seconds to read and
+  allocated 6.5 GB; they now take 0.25 seconds and 68 MB. The checks ask
+  whether a page has no `<h1>`, one or more, so what they report is the same,
+  except for a page whose first hundred `<h1>` are all empty: it is reported
+  as having an empty `<h1>`.
 - A large `robots.txt` costs less for every address tested against it. The
   rules for a crawler are put together once for a crawl and once for the
   `index.blocked` check, each rule kept once, and a wildcard rule is matched
