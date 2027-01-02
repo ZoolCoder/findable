@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -531,6 +532,40 @@ func TestHostileInputIsBounded(t *testing.T) {
 	p, err := Parse(strings.NewReader("<html><body><h1>"+strings.Repeat("wörd ", 2000)+"</h1></body></html>"), "/")
 	if err != nil || len(p.H1) != 1 || len(p.H1[0]) > maxHeading || !utf8.ValidString(p.H1[0]) || !strings.HasPrefix(p.H1[0], "wörd wörd") {
 		t.Errorf("a heading of 12000 bytes was kept as %d bytes: %v", len(p.H1[0]), err)
+	}
+}
+
+// TestHeadingInsideAHeading: a heading holds the text of the headings
+// inside it, and each of them is read once. A hundred headings around the
+// same 100 KB were a hundred copies of it.
+func TestHeadingInsideAHeading(t *testing.T) {
+	for body, want := range map[string][]string{
+		"<h1>One<div><h1>two</h1></div>three</h1>":                                    {"Onetwothree", "two"},
+		"<h1>One <div><h1> two </h1></div> three</h1>":                                {"One two three", "two"},
+		"<h1>One<div><h1> two</h1></div></h1>":                                        {"One two", "two"},
+		"<h1><div><h1>two </h1></div>three</h1>":                                      {"two three", "two"},
+		"<h1> <div><h1> </h1></div>\u00a0<b>three</b></h1>":                           {"three", ""},
+		`<h1><div><h1><img alt=" "><img alt="Logo"></h1></div><img alt="Other"></h1>`: {"Logo", "Logo"},
+		`<h1><img alt="Logo"><div><h1>two</h1></div></h1>`:                            {"two", "two"},
+		"<h1>" + strings.Repeat("é", 600) + "<div><h1>two</h1></div></h1>":            {strings.Repeat("é", 500), "two"},
+	} {
+		p, err := Parse(strings.NewReader("<html><body>"+body+"</body></html>"), "/")
+		if err != nil || !slices.Equal(p.H1, want) {
+			t.Errorf("%.60s: headings %.40q, want %.40q: %v", body, p.H1, want, err)
+		}
+	}
+
+	const depth = 100
+	doc := "<html><body>" + strings.Repeat("<h1><div>", depth) + strings.Repeat("word ", 20000) + strings.Repeat("</div></h1>", depth) + "</body></html>"
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	p, err := Parse(strings.NewReader(doc), "/")
+	runtime.ReadMemStats(&after)
+	if err != nil || len(p.H1) != depth || p.H1[depth-1] != strings.Repeat("word ", 200) {
+		t.Fatalf("%d headings: %v", len(p.H1), err)
+	}
+	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 20 {
+		t.Errorf("%d nested headings around 100 KB of text allocated %d MB", depth, mb)
 	}
 }
 

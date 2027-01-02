@@ -1,6 +1,7 @@
 package site
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"slices"
@@ -36,6 +37,8 @@ type walker struct {
 	// robots is the content of each robots meta tag, joined once at the
 	// end: a page may carry a hundred thousand of them.
 	robots []string
+	// headings is what heading has read of each <h1>.
+	headings map[*html.Node]headingText
 }
 
 func (w *walker) walk(n *html.Node, inHead, inBody bool) {
@@ -82,7 +85,8 @@ func (w *walker) walk(n *html.Node, inHead, inBody bool) {
 				w.page.EmptyRoot = id
 			}
 		case atom.H1:
-			w.page.H1 = append(w.page.H1, clip(heading(n), maxHeading))
+			h := w.heading(n)
+			w.page.H1 = append(w.page.H1, clip(cmp.Or(h.text, h.alt), maxHeading))
 		case atom.Img:
 			if _, ok := attrOK(n, "alt"); !ok && attr(n, "role") != "presentation" && attr(n, "aria-hidden") != "true" {
 				w.page.ImagesNoAlt++
@@ -266,24 +270,85 @@ func countWords(s string) int {
 	return words
 }
 
-// heading is the text of a heading, or the alt text of its image when it
-// holds a logo and no words.
-func heading(n *html.Node) string {
-	if s := text(n); s != "" {
-		return s
+// headingText is what a heading holds: its text with the whitespace
+// collapsed, and the alt text of its first image that has one, which stands
+// for a heading that holds a logo and no words. The text is not read past
+// maxHeading.
+type headingText struct {
+	text string
+	// lead and trail say that whitespace came before the first word and
+	// after the last, which a heading around this one has to know.
+	lead, trail bool
+	alt         string
+}
+
+// heading reads a heading once. A heading inside it is read once too and
+// its text taken from there: a page may nest hundreds of headings around
+// megabytes of text.
+func (w *walker) heading(n *html.Node) headingText {
+	if h, ok := w.headings[n]; ok {
+		return h
 	}
-	var alt string
+	var c collapser
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
-		if n.Type == html.ElementNode && n.DataAtom == atom.Img && alt == "" {
-			alt = strings.TrimSpace(attr(n, "alt"))
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
+		for child := n.FirstChild; child != nil && !c.full(); child = child.NextSibling {
+			switch {
+			case child.Type == html.TextNode:
+				c.add(child.Data)
+			case child.Type == html.ElementNode && child.DataAtom == atom.H1:
+				inner := w.heading(child)
+				c.space = c.space || inner.lead
+				c.add(inner.text)
+				c.space = c.space || inner.trail
+				c.alt = cmp.Or(c.alt, inner.alt)
+			default:
+				if child.Type == html.ElementNode && child.DataAtom == atom.Img {
+					c.alt = cmp.Or(c.alt, strings.TrimSpace(attr(child, "alt")))
+				}
+				walk(child)
+			}
 		}
 	}
 	walk(n)
-	return alt
+	h := headingText{text: c.text.String(), lead: c.lead, trail: c.space, alt: c.alt}
+	if w.headings == nil {
+		w.headings = map[*html.Node]headingText{}
+	}
+	w.headings[n] = h
+	return h
+}
+
+// collapser puts text together the way strings.Fields and a join with
+// spaces would, a piece at a time, and stops once it is past maxHeading.
+type collapser struct {
+	text strings.Builder
+	// space says that whitespace came after the last word written.
+	space bool
+	lead  bool
+	alt   string
+}
+
+func (c *collapser) full() bool { return c.text.Len() > maxHeading }
+
+func (c *collapser) add(s string) {
+	for len(s) > 0 && !c.full() {
+		r, size := utf8.DecodeRuneInString(s)
+		switch {
+		case unicode.IsSpace(r):
+			c.space = true
+		case c.space && c.text.Len() == 0:
+			c.lead, c.space = true, false
+			c.text.WriteString(s[:size])
+		case c.space:
+			c.space = false
+			c.text.WriteByte(' ')
+			c.text.WriteString(s[:size])
+		default:
+			c.text.WriteString(s[:size])
+		}
+		s = s[size:]
+	}
 }
 
 // text is the node's text content with its whitespace collapsed.

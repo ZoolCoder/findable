@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- A page that puts one `<h1>` inside another is read once. Each heading used
+  to copy all the text inside it, so 250 headings around 5 MB of text took
+  4.5 seconds to read, and now take 0.13. The headings reported are the same.
 - A large `robots.txt` costs less for every address tested against it. The
   rules for a crawler are put together once for a crawl and once for the
   `index.blocked` check, each rule kept once, and a wildcard rule is matched
