@@ -306,15 +306,17 @@ func (c *run) robots() {
 			"Write it as "+typo.Means+":.")
 	}
 	var crawlers []string
+	rules := map[string]site.AgentRules{}
 	for _, bot := range []string{"Googlebot", "Bingbot"} {
-		if !r.Allowed(bot, "/") {
+		rules[bot] = r.For(bot)
+		if !rules[bot].Allowed("/") {
 			c.add("robots.blocks.all", Error, "", "robots.txt blocks "+bot+" from the whole site", "Remove the Disallow: / that applies to "+bot+".")
 			continue
 		}
 		crawlers = append(crawlers, bot)
 	}
 	for _, p := range c.indexable {
-		off := slices.DeleteFunc(slices.Clone(crawlers), func(bot string) bool { return r.Allowed(bot, cmp.Or(p.Served, p.Path)) })
+		off := slices.DeleteFunc(slices.Clone(crawlers), func(bot string) bool { return rules[bot].Allowed(cmp.Or(p.Served, p.Path)) })
 		if len(off) > 0 {
 			c.add("index.blocked", Warn, p.Path, "robots.txt keeps "+strings.Join(off, " and ")+" off a page that asks to be indexed: the page cannot be read, and its bare URL can still be listed",
 				"Remove the Disallow rule that matches it. To keep the page out of search, let it be crawled, give it noindex and list the path in noindex:.")

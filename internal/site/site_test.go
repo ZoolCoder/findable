@@ -614,6 +614,30 @@ func TestRobotsMetaTagsAreJoined(t *testing.T) {
 	}
 }
 
+// TestAgentRulesKeepARuleOnce: the rules for one crawler are merged from
+// every group that names it, and a rule written a thousand times is tested
+// once for each address.
+func TestAgentRulesKeepARuleOnce(t *testing.T) {
+	r := ParseRobots("User-agent: *\nDisallow: /other\n" +
+		strings.Repeat("User-agent: findable\nDisallow: /a*z\nAllow: /a*z\nDisallow: /b\n", 1000) +
+		"User-agent: x\nUser-agent: findable\nAllow: /b/c$\nDisallow: /b\n")
+	rules := r.For("findable")
+	if len(rules.rules) != 4 {
+		t.Errorf("%d rules kept, want 4: %v", len(rules.rules), rules.rules)
+	}
+	for _, path := range []string{"/", "/a", "/az", "/a/x/z/y", "/b", "/b/c", "/b/c/d", "/other", "/café"} {
+		if got, want := rules.Allowed(path), r.Allowed("findable", path); got != want {
+			t.Errorf("%s: allowed %v with each rule once, %v with every line", path, got, want)
+		}
+	}
+	if !rules.Allowed("/az") || rules.Allowed("/b") || !rules.Allowed("/b/c") || !rules.Allowed("/other") {
+		t.Error("an allow rule did not win its tie, or a rule of another group was kept")
+	}
+	if !(AgentRules{}).Allowed("/") || !ParseRobots("").For("findable").Allowed("/") {
+		t.Error("no rules at all disallowed a path")
+	}
+}
+
 // TestRobotsRuleEndsAtAComma: a max-* rule with no value does not take the
 // rule after a comma, or of the next tag, as its value.
 func TestRobotsRuleEndsAtAComma(t *testing.T) {
@@ -1491,8 +1515,8 @@ func TestCrawlFollowsFiveRedirectsAndNoMore(t *testing.T) {
 			}
 			return 200, htmlHeader(), sitetest.Page(req.URL.Path, "End", "End page")
 		})}
-		c := Crawler{Client: sameHostClient(client, fakeBase(t), Robots{})}
-		r := c.page(context.Background(), fetch{path: "/c/0", url: sitetest.Base + "/c/0"}, Robots{})
+		c := Crawler{Client: sameHostClient(client, fakeBase(t), AgentRules{})}
+		r := c.page(context.Background(), fetch{path: "/c/0", url: sitetest.Base + "/c/0"}, AgentRules{})
 		if refused := strings.Contains(r.why, "past"); refused != wantRefused {
 			t.Errorf("%d redirects: why %q, refused %v", hopsCount, r.why, refused)
 		}

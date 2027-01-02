@@ -368,7 +368,7 @@ const (
 func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 	client := c.Client
 	// robots.txt and the sitemaps are read before any rule exists.
-	c.Client = sameHostClient(client, base, Robots{})
+	c.Client = sameHostClient(client, base, AgentRules{})
 	c.Max = cmpOr(c.Max, 300)
 	c.Workers = cmpOr(c.Workers, 4)
 	s := Site{Base: base, Live: true, Failed: map[string]string{}, Hops: map[string][]Hop{}, Files: map[string]bool{}}
@@ -380,9 +380,10 @@ func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 	s.Robots = robots
 	s.LLMs, _ = c.text(ctx, s.URL("/llms.txt"), maxBody)
 	s.LLMsFull, _ = c.text(ctx, s.URL("/llms-full.txt"), maxBody)
-	rules := ParseRobots(robots.Body)
+	parsed := ParseRobots(robots.Body)
+	rules := parsed.For(robotsToken)
 	c.Client = sameHostClient(client, base, rules)
-	roots, optional := rules.Sitemaps, false
+	roots, optional := parsed.Sitemaps, false
 	if len(roots) == 0 {
 		roots, optional = []string{s.URL("/sitemap.xml")}, true
 	}
@@ -424,13 +425,13 @@ func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 // at most maxRedirects redirects and never one to another host: the
 // redirect response comes back instead, and the crawl reports it. A redirect
 // to a path rules disallow is not followed either.
-func sameHostClient(client *http.Client, base *url.URL, rules Robots) *http.Client {
+func sameHostClient(client *http.Client, base *url.URL, rules AgentRules) *http.Client {
 	c := http.Client{Timeout: 20 * time.Second}
 	if client != nil {
 		c = *client
 	}
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) > maxRedirects || !sameHost(req.URL.Host, base.Host) || !rules.Allowed(robotsToken, requestPath(req.URL)) {
+		if len(via) > maxRedirects || !sameHost(req.URL.Host, base.Host) || !rules.Allowed(requestPath(req.URL)) {
 			return http.ErrUseLastResponse
 		}
 		return nil
@@ -446,7 +447,7 @@ type fetch struct{ path, url, raw string }
 // pages fetches the queue, and with follow also every same-site link the
 // pages carry, until Max. A page that does not answer 200 with HTML goes in
 // s.Failed with the reason.
-func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch, follow bool) {
+func (c Crawler) pages(ctx context.Context, s *Site, rules AgentRules, queue []fetch, follow bool) {
 	var mu sync.Mutex
 	seen := map[string]bool{}
 	capped := false
@@ -462,7 +463,7 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 		for len(queue) > 0 && len(batch) < min(c.Workers, c.Max-len(s.Pages), budget-attempts) {
 			f := queue[0]
 			queue = queue[1:]
-			if rules.Allowed(robotsToken, cmp.Or(f.raw, f.path)) {
+			if rules.Allowed(cmp.Or(f.raw, f.path)) {
 				batch = append(batch, f)
 			} else {
 				s.Skipped = append(s.Skipped, f.path)
@@ -563,7 +564,7 @@ type fetched struct {
 	disallowed bool
 }
 
-func (c Crawler) page(ctx context.Context, f fetch, rules Robots) fetched {
+func (c Crawler) page(ctx context.Context, f fetch, rules AgentRules) fetched {
 	resp, err := c.get(ctx, f.url)
 	if err != nil {
 		return fetched{why: "did not answer: " + err.Error()}
@@ -571,7 +572,7 @@ func (c Crawler) page(ctx context.Context, f fetch, rules Robots) fetched {
 	defer func() { _ = resp.Body.Close() }()
 	r := fetched{hops: hops(resp)}
 	if loc := resp.Header.Get("Location"); resp.StatusCode >= 300 && resp.StatusCode < 400 {
-		if next, err := resp.Request.URL.Parse(loc); err == nil && sameHost(next.Host, resp.Request.URL.Host) && !rules.Allowed(robotsToken, requestPath(next)) {
+		if next, err := resp.Request.URL.Parse(loc); err == nil && sameHost(next.Host, resp.Request.URL.Host) && !rules.Allowed(requestPath(next)) {
 			r.why, r.disallowed = fmt.Sprintf("redirects (%d) to %s, which robots.txt disallows", resp.StatusCode, loc), true
 			return r
 		}

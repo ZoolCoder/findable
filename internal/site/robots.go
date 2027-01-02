@@ -1,6 +1,7 @@
 package site
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -144,9 +145,37 @@ func (r Robots) Named(agent string) bool {
 // wins; on a tie, allow wins.
 func (r Robots) Allowed(agent, path string) bool {
 	rules, _ := r.rules(agent)
+	return AgentRules{rules}.Allowed(path)
+}
+
+// AgentRules are the rules of a robots.txt that apply to one crawler. They
+// are not changed once built, so goroutines may share them.
+type AgentRules struct {
+	rules []RobotsRule
+}
+
+// For returns the rules for agent with each rule kept once: the form to
+// test many paths against.
+func (r Robots) For(agent string) AgentRules {
+	rules, _ := r.rules(agent)
+	slices.SortFunc(rules, func(a, b RobotsRule) int {
+		return cmp.Or(strings.Compare(a.Pattern, b.Pattern), cmp.Compare(btoi(a.Allow), btoi(b.Allow)))
+	})
+	return AgentRules{slices.Compact(rules)}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// Allowed reports whether the crawler may fetch path.
+func (a AgentRules) Allowed(path string) bool {
 	path = encodeRobotsPath(path)
 	best, allow := -1, true
-	for _, rule := range rules {
+	for _, rule := range a.rules {
 		if !robotsMatch(rule.Pattern, path) {
 			continue
 		}
@@ -187,27 +216,29 @@ func robotsMatch(pattern, path string) bool {
 	if !strings.ContainsAny(pattern, "*$") {
 		return strings.HasPrefix(path, pattern)
 	}
-	end := strings.HasSuffix(pattern, "$")
-	parts := strings.Split(strings.TrimSuffix(pattern, "$"), "*")
-	if !strings.HasPrefix(path, parts[0]) {
+	pattern, end := strings.CutSuffix(pattern, "$")
+	first, pattern, wild := strings.Cut(pattern, "*")
+	if !strings.HasPrefix(path, first) {
 		return false
 	}
-	rest := path[len(parts[0]):]
-	if len(parts) == 1 {
+	rest := path[len(first):]
+	if !wild {
 		return !end || rest == ""
 	}
 	// The first place a part fits leaves the most of the path for the
 	// parts after it.
-	for _, part := range parts[1 : len(parts)-1] {
+	for {
+		part, after, more := strings.Cut(pattern, "*")
+		if !more {
+			if end {
+				return strings.HasSuffix(rest, part)
+			}
+			return strings.Contains(rest, part)
+		}
 		i := strings.Index(rest, part)
 		if i < 0 {
 			return false
 		}
-		rest = rest[i+len(part):]
+		rest, pattern = rest[i+len(part):], after
 	}
-	last := parts[len(parts)-1]
-	if end {
-		return strings.HasSuffix(rest, last)
-	}
-	return strings.Contains(rest, last)
 }

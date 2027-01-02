@@ -6,6 +6,12 @@ here with what to edit.
 
 ## Unreleased
 
+- A large `robots.txt` costs less for every address tested against it. The
+  rules for a crawler are put together once for a crawl and once for the
+  `index.blocked` check, each rule kept once, and a wildcard rule is matched
+  without being taken apart first. A 5 MB file that repeats one wildcard
+  rule 374,491 times took 52 ms for each address of 1 KB and now takes 4
+  microseconds. The same number of different rules still takes 12 ms.
 - A sitemap is read one entry at a time and no further than the 50,000
   entries it may hold. Every entry was decoded before any was counted, so
   a gzipped sitemap of 76 KB that unpacks to millions of empty entries took
