@@ -6,6 +6,12 @@ here with what to edit.
 
 ## Unreleased
 
+- `robots.txt` is read to 500 KiB, as Google reads it, and `robots.size` says
+  when a file is larger and the rest was not checked. Rules past that point
+  counted in the audit though no search engine obeys them, and a crawl of a
+  site whose `robots.txt` is over 5 MB failed.
+  When the AI crawler block would end past that point, the plan lists a
+  `MANUAL` step in place of an update that no crawler would see.
 - An interrupt while robots.txt is asked for ends the crawl as an interrupt.
   It read as a site that could not be reached: `reach …/robots.txt: "context
   canceled"`.

@@ -34,7 +34,7 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 	}
 	defer func() { _ = root.Close() }()
 	s := Site{Base: base, Failed: map[string]string{}, Shadowed: map[string]string{}, Files: map[string]bool{}}
-	s.Robots = readFile(root, "robots.txt")
+	s.Robots = cutRobots(readFile(root, "robots.txt"))
 	s.LLMs = readFile(root, "llms.txt")
 	s.LLMsFull = readFile(root, "llms-full.txt")
 	s.Sitemap = dirSitemap(root, base, ParseRobots(s.Robots.Body).Sitemaps)
@@ -402,7 +402,10 @@ type Crawler struct {
 }
 
 const (
-	maxBody      = 5 << 20
+	maxBody = 5 << 20
+	// MaxRobots is how much of robots.txt is read: RFC 9309 asks a crawler
+	// for at least 500 KiB, and Google ignores what comes after.
+	MaxRobots    = 500 << 10
 	maxRedirects = 5
 	// attemptsPerPage times Max, plus the sitemap's entries, bounds the
 	// requests a crawl makes for pages.
@@ -422,15 +425,15 @@ func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 	c.Workers = cmpOr(c.Workers, 4)
 	s := Site{Base: base, Live: true, Failed: map[string]string{}, Hops: map[string][]Hop{}, Files: map[string]bool{}}
 
-	robots, err := c.read(ctx, s.URL("/robots.txt"), maxBody)
+	robots, err := c.fetch(ctx, s.URL("/robots.txt"), MaxRobots)
 	if err != nil && !errors.Is(err, errNotFound) {
 		if ctx.Err() != nil {
 			return Site{}, fmt.Errorf("crawl %s: %w", base, ctx.Err())
 		}
 		return Site{}, fmt.Errorf("reach %s: %s", s.URL("/robots.txt"), cause(err))
 	}
-	s.Robots = robots
-	parsed := ParseRobots(robots.Body)
+	s.Robots = cutRobots(robots)
+	parsed := ParseRobots(s.Robots.Body)
 	rules := parsed.For(robotsToken)
 	c.Client = sameHostClient(client, base, rules)
 	s.LLMs, _ = c.read(ctx, s.URL("/llms.txt"), maxBody)
@@ -708,12 +711,34 @@ func cause(err error) string {
 	return Quote(err.Error())
 }
 
-// read reads a text file of at most limit bytes. A 5xx or 429 answer is an
-// error, not a missing file: RFC 9309 treats an unreachable robots.txt as
-// disallowing everything, so the crawl must not go on as if there were none.
-// The error does not name u: a sitemap's address is the site's own text, and
-// the caller quotes it.
+// cutRobots keeps the whole lines of the first MaxRobots bytes: half a rule
+// is another rule.
+func cutRobots(f File) File {
+	if len(f.Body) <= MaxRobots {
+		return f
+	}
+	f.Body, f.Cut = f.Body[:strings.LastIndexByte(f.Body[:MaxRobots+1], '\n')+1], true
+	return f
+}
+
+// read reads a text file of at most limit bytes; a larger one is an error.
 func (c Crawler) read(ctx context.Context, u string, limit int64) (File, error) {
+	f, err := c.fetch(ctx, u, limit)
+	if err != nil {
+		return File{}, err
+	}
+	if int64(len(f.Body)) > limit {
+		return File{}, fmt.Errorf("larger than %d MB", limit>>20)
+	}
+	return f, nil
+}
+
+// fetch reads a text file up to one byte past limit, which is how the caller
+// tells a file that is larger. A 5xx or 429 answer is an error, not a missing
+// file: RFC 9309 treats an unreachable robots.txt as disallowing everything,
+// so the crawl must not go on as if there were none. The error does not name
+// u: a sitemap's address is the site's own text, and the caller quotes it.
+func (c Crawler) fetch(ctx context.Context, u string, limit int64) (File, error) {
 	resp, err := c.get(ctx, u)
 	if err != nil {
 		return File{}, err
@@ -728,9 +753,6 @@ func (c Crawler) read(ctx context.Context, u string, limit int64) (File, error) 
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return File{}, sent{err}
-	}
-	if int64(len(b)) > limit {
-		return File{}, fmt.Errorf("larger than %d MB", limit>>20)
 	}
 	// A single-page app answers 200 with its HTML shell for any path: that
 	// is not a robots.txt or a sitemap.

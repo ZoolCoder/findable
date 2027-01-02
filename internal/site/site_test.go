@@ -1940,3 +1940,57 @@ func TestLoadDirKeepsOnePagePerPath(t *testing.T) {
 		t.Errorf("shadowed %v failed %v", s.Shadowed, s.Failed)
 	}
 }
+
+// TestRobotsTxtIsReadToItsLimit: Google reads the first 500 KiB of a
+// robots.txt and ignores the rest, so a rule past it holds for no one. The
+// file was read whole, and a crawl failed on one over 5 MB.
+func TestRobotsTxtIsReadToItsLimit(t *testing.T) {
+	const head, tail = "User-agent: *\nDisallow: /kept\n", "Disallow: /tail\n"
+	// fill is a comment line that makes head, itself and tail n bytes long.
+	fill := func(n int) string { return "#" + strings.Repeat("x", n-len(head)-len(tail)-2) + "\n" }
+	for _, c := range []struct {
+		name, body string
+		cut        bool
+		rules      []string
+	}{
+		{"at the limit", head + fill(MaxRobots) + tail, false, []string{"/kept", "/tail"}},
+		{"only the last line's end over", head + fill(MaxRobots+1) + tail, true, []string{"/kept", "/tail"}},
+		{"the last line cut short", head + fill(MaxRobots+2) + tail, true, []string{"/kept"}},
+		{"a rule past the limit", head + fill(MaxRobots+100) + tail, true, []string{"/kept"}},
+		{"over the limit of a page", head + strings.Repeat("# filler\n", maxBody/8) + tail, true, []string{"/kept"}},
+		{"one line over the limit", "Disallow: /" + strings.Repeat("x", MaxRobots), true, nil},
+		{"a rule over the limit by itself", "User-agent: *\nDisallow: /" + strings.Repeat("x", MaxRobots), true, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "robots.txt"), []byte(c.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			built, err := LoadDir(dir, fakeBase(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := &http.Client{Transport: fakeSite(func(req *http.Request) (int, http.Header, string) {
+				if req.URL.Path == "/robots.txt" {
+					return 200, nil, c.body
+				}
+				return 404, nil, ""
+			})}
+			live, err := Crawler{Client: client}.Crawl(context.Background(), fakeBase(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for from, f := range map[string]File{"directory": built.Robots, "crawl": live.Robots} {
+				var rules []string
+				for _, g := range ParseRobots(f.Body).Groups {
+					for _, r := range g.Rules {
+						rules = append(rules, r.Pattern)
+					}
+				}
+				if !f.Found || f.Cut != c.cut || !slices.Equal(rules, c.rules) {
+					t.Errorf("%s: found %v, cut %v, rules %v; want cut %v, rules %v", from, f.Found, f.Cut, rules, c.cut, c.rules)
+				}
+			}
+		})
+	}
+}

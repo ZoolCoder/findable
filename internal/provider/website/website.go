@@ -158,6 +158,11 @@ func robotsAction(s site.Site, t config.Target) ([]plan.Action, error) {
 			"delete the stray marker line (or the whole findable block) and run again", filepath.Join(t.WriteDir, "robots.txt"))
 	}
 	want := ReplaceBlock(have, block)
+	if block != "" && strings.Index(want, block)+len(block) > site.MaxRobots {
+		return []plan.Action{{Op: plan.OpManual, Target: t.Name, Resource: "robots.txt",
+			Detail: fmt.Sprintf("the AI crawler block would end past the first %d KiB, which is all that crawlers read; "+
+				"shorten %s, or put these lines at its top: %s", site.MaxRobots>>10, filepath.Join(t.WriteDir, "robots.txt"), strings.ReplaceAll(block, "\n", " | "))}}, nil
+	}
 	if want == have {
 		return nil, nil
 	}
