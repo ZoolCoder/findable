@@ -315,6 +315,10 @@ func (c *run) robots() {
 		c.add("robots.missing", Warn, "", "there is no robots.txt", "Publish /robots.txt with a Sitemap: line.")
 		return
 	}
+	if c.site.Robots.Cut {
+		c.add("robots.size", Warn, "", "robots.txt is larger than 500 KiB: Google ignores the rest, and it was not checked",
+			"Bring it under 500 KiB: merge rules that share a path prefix, and drop the ones no crawler needs.")
+	}
 	r := site.ParseRobots(c.site.Robots.Body)
 	if len(r.Sitemaps) == 0 {
 		c.add("robots.sitemap", Info, "", "robots.txt does not name the sitemap", "Add Sitemap: "+c.site.URL("/sitemap.xml")+".")

@@ -298,6 +298,12 @@ func TestChecks(t *testing.T) {
 		{name: "robots directives findable does not read", edit: func(f map[string]string) {
 			f["robots.txt"] = sitetest.Robots + "Crawl-delay: 5\nHost: example.com\nContent-Signal: ai-train=no\n"
 		}},
+		{name: "robots.txt over the size crawlers read", edit: func(f map[string]string) {
+			f["robots.txt"] = sitetest.Robots + strings.Repeat("# filler\n", 60000) + "Disallow: /about\n"
+		}, want: []string{"robots.size"}},
+		{name: "a sitemap line past the size crawlers read", edit: func(f map[string]string) {
+			f["robots.txt"] = strings.Repeat("# filler\n", 60000) + sitetest.Robots
+		}, want: []string{"robots.sitemap", "robots.size"}},
 		{name: "no robots.txt", edit: func(f map[string]string) { delete(f, "robots.txt") }, want: []string{"robots.missing"}},
 		{name: "AI search crawler blocked against policy", edit: func(f map[string]string) {
 			f["robots.txt"] = sitetest.Robots + "\nUser-agent: OAI-SearchBot\nDisallow: /\n"
