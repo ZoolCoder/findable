@@ -184,6 +184,7 @@ func (c *run) isFile(lp string) bool {
 func (c *run) links() {
 	inbound := map[string]bool{}
 	for _, p := range c.site.Pages {
+		var broken map[string]bool
 		for _, href := range p.Links {
 			lp := c.site.Resolve(p, href)
 			if lp == "" || c.isFile(lp) {
@@ -192,9 +193,19 @@ func (c *run) links() {
 			if lp != p.Path {
 				inbound[lp] = true
 			}
-			if _, ok := c.page(lp); !ok && !c.site.Live {
+			if _, ok := c.page(lp); ok || c.site.Live || broken[lp] {
+				continue
+			}
+			if broken == nil {
+				broken = map[string]bool{}
+			}
+			broken[lp] = true
+			if len(broken) <= maxPerPage {
 				c.add("links.broken", Error, p.Path, "links to "+site.Quote(lp)+", which is not a page", "Fix the link or build the page.")
 			}
+		}
+		if more := len(broken) - maxPerPage; more > 0 {
+			c.add("links.broken", Error, p.Path, fmt.Sprintf("links to %d more paths that are not pages", more), "Fix the links or build the pages.")
 		}
 	}
 	for _, p := range c.indexable {
@@ -287,6 +298,11 @@ func (c *run) crawl() {
 	}
 }
 
+// maxPerPage is how many dead links, and how many hreflang codes that are no
+// language, one page gets a finding for each of: a page can hold twenty
+// thousand of either. The rest are counted.
+const maxPerPage = 100
+
 // maxRobotsTypos is how many misspelt robots.txt keys get a finding of
 // their own: a file can spell one slip ten thousand ways.
 const maxRobotsTypos = 5
@@ -357,9 +373,10 @@ func (c *run) hreflang() {
 		// back is whether a page lists p among its alternates. Many codes
 		// may lead to one page, which is asked once.
 		back := map[string]bool{}
+		var invalid []string
 		for code, href := range p.Hreflang {
 			if code != "x-default" && !validLang(code) {
-				c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %s is not a language code", site.Quote(code)), "Use an ISO 639-1 language, optionally with a script and a region: en, pt-br, zh-hant-tw.")
+				invalid = append(invalid, code)
 				continue
 			}
 			other, ok := c.page(c.site.Resolve(p, href))
@@ -374,6 +391,14 @@ func (c *run) hreflang() {
 			if !linked {
 				c.add("hreflang.reciprocal", Warn, p.Path, "an alternate does not link back", other.Path+" must list "+p.Path+" as hreflang=\""+own+"\"; Google ignores one-way pairs.")
 			}
+		}
+		const fix = "Use an ISO 639-1 language, optionally with a script and a region: en, pt-br, zh-hant-tw."
+		slices.Sort(invalid)
+		for _, code := range invalid[:min(len(invalid), maxPerPage)] {
+			c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %s is not a language code", site.Quote(code)), fix)
+		}
+		if more := len(invalid) - maxPerPage; more > 0 {
+			c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("%d more hreflang codes are not a language code", more), fix)
 		}
 	}
 }

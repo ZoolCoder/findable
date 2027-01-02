@@ -894,6 +894,49 @@ func TestMixedContentNeedsHTTPS(t *testing.T) {
 	}
 }
 
+// TestPageFindingsAreBounded: one page can link any number of paths that are
+// not pages and name any number of alternates whose code is no language,
+// and each was a finding of its own: twenty thousand from one page.
+func TestPageFindingsAreBounded(t *testing.T) {
+	messages := func() map[string][]string {
+		s := load(t, nil)
+		for i := range s.Pages {
+			if s.Pages[i].Path != "/about" {
+				continue
+			}
+			for n := range 300 {
+				// Twice: a link that is repeated is one dead path.
+				s.Pages[i].Links = append(s.Pages[i].Links, fmt.Sprintf("/gone-%03d", n), fmt.Sprintf("/gone-%03d", n))
+				s.Pages[i].Hreflang[fmt.Sprintf("tongue-%03d", n)] = "/about"
+			}
+		}
+		tg := target()
+		enRo(&tg)
+		got := map[string][]string{}
+		for _, f := range Run(s, tg) {
+			if slices.Contains(f.Pages, "/about") {
+				got[f.Check] = append(got[f.Check], f.Message)
+			}
+		}
+		return got
+	}
+	got := messages()
+	for check, rest := range map[string]string{
+		"links.broken":     "links to 200 more paths that are not pages",
+		"hreflang.invalid": "200 more hreflang codes are not a language code",
+	} {
+		if len(got[check]) != 101 || !slices.Contains(got[check], rest) {
+			t.Errorf("%s: %d findings on the page, want 100 and %q", check, len(got[check]), rest)
+		}
+	}
+	if !slices.Contains(got["links.broken"], `links to "/gone-099", which is not a page`) || !slices.Contains(got["hreflang.invalid"], `hreflang "tongue-099" is not a language code`) {
+		t.Error("the first hundred are not the ones named")
+	}
+	if again := messages(); !slices.Equal(got["hreflang.invalid"], again["hreflang.invalid"]) {
+		t.Error("a second run names other codes")
+	}
+}
+
 // TestFindingCutsALongPath: a sitemap, a link or llms.txt can name a path of
 // any length that no page was read for, and each went into the report whole.
 func TestFindingCutsALongPath(t *testing.T) {

@@ -6,6 +6,11 @@ here with what to edit.
 
 ## Unreleased
 
+- `links.broken` names the first hundred paths a page links that are not
+  pages, and `hreflang.invalid` the first hundred codes of a page that are
+  no language; the rest are counted: `links to 200 more paths that are not
+  pages`. One page of 20,000 dead links gave 20,000 findings, 2 MB of
+  report.
 - A finding names at most 1024 bytes of a page's path and marks the cut with
   `…`. A sitemap, a link or `llms.txt` can name a path of any length that no
   page was read for, and `sitemap.url.*`, `crawl.skipped`, `crawl.failed`
