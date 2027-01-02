@@ -6,6 +6,10 @@ here with what to edit.
 
 ## Unreleased
 
+- A `max-snippet:`, `max-image-preview:` or `max-video-preview:` rule with
+  no value no longer takes the rule after a comma, or the next robots meta
+  tag, as its value. `max-snippet:` in one tag and `none` in the next read
+  as `max-snippet:none`, and the page was not reported as noindex.
 - The `plan-apply` skill keeps plan before apply when the agent cannot run
   findable itself: it gives the plan command alone and the apply command
   only as the step after the user has read the plan and said yes.

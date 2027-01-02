@@ -186,16 +186,20 @@ func hasDirective(v, d string) bool {
 
 // directives splits a robots value into its rules. A max-* rule may be
 // written with a space after its colon: "max-image-preview: none" is one
-// rule, and its none is not the none that means noindex.
+// rule, and its none is not the none that means noindex. A comma ends a
+// rule, so a none after one is the none that does.
 func directives(v string) []string {
 	var out []string
-	for _, part := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
-		// The rule takes one value: its only colon is its last character.
-		if n := len(out); n > 0 && strings.HasPrefix(out[n-1], "max-") && strings.Index(out[n-1], ":") == len(out[n-1])-1 {
-			out[n-1] += part
-			continue
+	for list := range strings.SplitSeq(strings.ToLower(v), ",") {
+		first := len(out)
+		for _, part := range strings.Fields(list) {
+			// The rule takes one value: its only colon is its last character.
+			if n := len(out); n > first && strings.HasPrefix(out[n-1], "max-") && strings.Index(out[n-1], ":") == len(out[n-1])-1 {
+				out[n-1] += part
+				continue
+			}
+			out = append(out, part)
 		}
-		out = append(out, part)
 	}
 	return out
 }

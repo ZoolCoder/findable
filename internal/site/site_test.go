@@ -614,6 +614,28 @@ func TestRobotsMetaTagsAreJoined(t *testing.T) {
 	}
 }
 
+// TestRobotsRuleEndsAtAComma: a max-* rule with no value does not take the
+// rule after a comma, or of the next tag, as its value.
+func TestRobotsRuleEndsAtAComma(t *testing.T) {
+	page := `<html><head><meta name="robots" content="max-snippet:"><meta name="robots" content="none"></head><body></body></html>`
+	p, err := Parse(strings.NewReader(page), "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Noindex() {
+		t.Errorf("robots %q: the none of a second tag was read as the value of max-snippet", p.MetaRobots)
+	}
+	if !(Page{XRobots: "max-image-preview:, none"}).Noindex() {
+		t.Error("a none after a comma was read as the value of max-image-preview")
+	}
+	if (Page{MetaRobots: "max-image-preview: none"}).Noindex() {
+		t.Error("max-image-preview: none was read as noindex")
+	}
+	if got := directives("noindex nofollow"); !slices.Equal(got, []string{"noindex", "nofollow"}) {
+		t.Errorf("directives %q, want two rules", got)
+	}
+}
+
 // TestClipCutsAtACharacter covers the cut of a long heading: it ends on a
 // whole character, and bytes that are no character at all are still kept.
 func TestClipCutsAtACharacter(t *testing.T) {
