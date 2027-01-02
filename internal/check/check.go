@@ -72,10 +72,14 @@ type run struct {
 	resolved map[string]map[string]string
 }
 
+// maxPagePath is how much of a path a finding names. A sitemap, a link or
+// llms.txt can name one of any length that no page was read for.
+const maxPagePath = 1024
+
 func (c *run) add(check string, sev Severity, page, msg, fix string) {
 	f := Finding{Check: check, Severity: sev, Message: msg, Fix: fix}
 	if page != "" {
-		f.Pages = []string{page}
+		f.Pages = []string{site.Short(page, maxPagePath)}
 	}
 	c.out = append(c.out, f)
 }

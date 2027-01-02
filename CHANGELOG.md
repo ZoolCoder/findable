@@ -6,6 +6,10 @@ here with what to edit.
 
 ## Unreleased
 
+- A finding names at most 1024 bytes of a page's path and marks the cut with
+  `…`. A sitemap, a link or `llms.txt` can name a path of any length that no
+  page was read for, and `sitemap.url.*`, `crawl.skipped`, `crawl.failed`
+  and `ai.llms.link` put a path of 100,000 bytes into the report whole.
 - A sitemap whose elements nest more than 16 deep is not read, and
   `sitemap.invalid` says so. The protocol and its image, video and news
   extensions stay within five. A 50 MB sitemap of elements that never close

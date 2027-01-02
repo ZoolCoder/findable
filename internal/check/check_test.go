@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/zoolcoder/findable/internal/config"
 	"github.com/zoolcoder/findable/internal/site"
@@ -890,6 +891,35 @@ func TestMixedContentNeedsHTTPS(t *testing.T) {
 	s.Base, _ = url.Parse("http://example.com")
 	if got := checks(Run(s, target())); slices.Contains(got, "content.mixed") {
 		t.Errorf("an http site was told about mixed content: %v", got)
+	}
+}
+
+// TestFindingCutsALongPath: a sitemap, a link or llms.txt can name a path of
+// any length that no page was read for, and each went into the report whole.
+func TestFindingCutsALongPath(t *testing.T) {
+	long := "/" + strings.Repeat("é", 50000)
+	s := load(t, func(f map[string]string) {
+		replace("sitemap.xml", "</urlset>", "<url><loc>https://example.com"+long+"</loc></url></urlset>")(f)
+		f["llms.txt"] += "\n- [Long](https://example.com" + long + "a)\n"
+	})
+	s.Skipped = []string{long + "b"}
+	s.Failed = map[string]string{long + "c": "answers 404"}
+	cut := 0
+	for _, f := range Run(s, target()) {
+		for _, p := range f.Pages {
+			if len(p) > maxPagePath+len("…") {
+				t.Errorf("%s names a path of %d bytes", f.Check, len(p))
+			}
+			if strings.HasSuffix(p, "…") {
+				cut++
+				if !utf8.ValidString(p) {
+					t.Errorf("%s cut a path inside a character", f.Check)
+				}
+			}
+		}
+	}
+	if cut < 4 {
+		t.Errorf("%d long paths were reported, want the sitemap's, the link's, the skipped and the failed one", cut)
 	}
 }
 

@@ -228,9 +228,12 @@ func Quote(s string) string {
 }
 
 // short cuts s at maxQuoted bytes and marks the cut.
-func short(s string) string {
-	if len(s) > maxQuoted {
-		return clip(s, maxQuoted) + "…"
+func short(s string) string { return Short(s, maxQuoted) }
+
+// Short cuts s at limit bytes, at the end of a character, and marks the cut.
+func Short(s string, limit int) string {
+	if len(s) > limit {
+		return clip(s, limit) + "…"
 	}
 	return s
 }
