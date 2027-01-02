@@ -13,14 +13,14 @@ Three kinds of AI crawler, from each vendor's documentation:
 
 | Kind | Agents | Blocking it means |
 |---|---|---|
-| search | OAI-SearchBot, Claude-SearchBot, PerplexityBot | the site cannot be cited in those AI answers |
-| user | ChatGPT-User, Claude-User, Perplexity-User | an assistant cannot open the page when a person asks it to |
-| training | GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, Bytespider | content is not used to train future models; no direct effect on citations |
+| search | OAI-SearchBot, Claude-SearchBot, PerplexityBot, DuckAssistBot, MistralAI-Index, Amzn-SearchBot, Meta-WebIndexer | the site cannot be cited in those AI answers |
+| user | ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User, Amzn-User, Meta-ExternalFetcher | an assistant cannot open the page when a person asks it to (Amazon and Meta say theirs may not follow robots.txt) |
+| training | GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, Bytespider, MistralAI-Training, Amazonbot | content is not used to train future models; no direct effect on citations |
 
 - Google AI Overviews and AI Mode use Googlebot. Blocking Google-Extended does not remove a site from them, and blocking Googlebot removes it from Search.
 - Bing powers Copilot and part of ChatGPT search. Verify the site in Bing Webmaster Tools.
 
-**Ask the owner** before setting `ai_crawlers`. Explain this table, give your recommendation (most businesses that want reach allow search and user, and decide training on their own view), and write down their answer. Then plan and apply (`plan-apply` skill). findable writes only a block for the kinds set to `block`, and reports `ai.crawler.blocked` / `ai.crawler.allowed` when robots.txt disagrees with the policy.
+**Ask the owner** before setting `ai_crawlers`. Explain this table, give your recommendation (most businesses that want reach allow search and user, and decide training on their own view), and write down their answer. "Whatever you think is best" is not an answer: name the policy you recommend and ask for a yes or another choice. Then plan and apply (`plan-apply` skill). findable writes only a block for the kinds set to `block`, and reports `ai.crawler.blocked` / `ai.crawler.allowed` when robots.txt disagrees with the policy.
 
 ## 2. llms.txt
 
@@ -34,6 +34,7 @@ A proposed standard (llmstxt.org): a markdown map of the site for language model
 
 AI answers cite pages that answer a question directly and can be trusted:
 
+- Put the text in the HTML the server sends. Most AI crawlers do not run JavaScript, so a page drawn in the browser is blank to them; findable reports it as `content.unrendered`. Prerender or server-render it.
 - Put the answer first: a one or two sentence answer under a heading phrased the way people ask.
 - Give facts with numbers, dates and sources: prices, durations, counts, requirements. Name where the number comes from.
 - Use real tables and lists for comparisons and steps.

@@ -43,6 +43,10 @@ type Site struct {
 	// Skipped lists the paths robots.txt keeps findable out of, whether the
 	// path was queued or a redirect led to it.
 	Skipped []string
+	// Files holds the paths that are files and not pages: every file of a
+	// directory read that is not HTML, and in a crawl each URL with a file
+	// extension that answered 200 with something other than HTML.
+	Files map[string]bool
 	// Shadowed maps a path a directory read found two files for to the file
 	// that was dropped: the other file is the page, as a server answers.
 	Shadowed map[string]string
@@ -68,6 +72,14 @@ type Sitemap struct {
 	URLs  []string
 	// Err is set when the file exists but does not parse.
 	Err string
+	// BadDates is every <lastmod> that is not a W3C date.
+	BadDates []SitemapDate
+}
+
+// SitemapDate is the <lastmod> of one sitemap entry.
+type SitemapDate struct {
+	Loc   string
+	Value string
 }
 
 // Page is one HTML document.
@@ -77,7 +89,8 @@ type Page struct {
 	// Served is the path as the server serves it, "/blog/post/" for
 	// blog/post/index.html: relative links resolve against it, not Path.
 	Served string
-	// XRobots is the X-Robots-Tag response header; empty for a directory read.
+	// XRobots is what the X-Robots-Tag response headers tell Google, Bing or
+	// every crawler; empty for a directory read.
 	XRobots string
 	// URL is the exact address the page answered 200 at, after any
 	// redirects; empty for a directory read.
@@ -89,14 +102,39 @@ type Page struct {
 	Lang        string
 	Title       string
 	Description string
-	Canonical   string
+	// Insecure holds the http:// address of each script, stylesheet, frame
+	// and media file the page loads.
+	Insecure []string
+	// EmptyRoot is the id of the element a JavaScript app draws into, when
+	// the HTML leaves it empty.
+	EmptyRoot string
+	// Titles and Descriptions hold each distinct <title> and meta
+	// description of the page; more than one is a page that contradicts
+	// itself.
+	Titles       []string
+	Descriptions []string
+	Canonical    string
+	// Canonicals is every distinct canonical href, in document order;
+	// Canonical is the last of them.
+	Canonicals []string
+	// CanonicalInBody is set when a canonical link sits outside <head>: the
+	// parser moves everything after an element that cannot be in a head,
+	// such as an <img> or a <div>, into the body.
+	CanonicalInBody bool
+	// Base is the href of the page's <base> element: the address its
+	// relative links resolve against in place of its own.
+	Base        string
 	MetaRobots  string
+	Viewport    string // the viewport meta tag's content
 	H1          []string
 	Hreflang    map[string]string // lower-case hreflang code to href
 	OG          map[string]string // og:title, og:image, ...
 	ImagesNoAlt int
 	Links       []string // every href, as written
-	Words       int      // visible words in body text
+	// LinksNoText holds the href of each link that says nothing about where
+	// it leads: no text, no image alt, no label.
+	LinksNoText []string
+	Words       int // visible words in body text
 	// Text is the readable content as Markdown-ish plain text: headings as
 	// # lines, list items as - lines, paragraphs separated by a blank line.
 	// Navigation, headers, footers and asides are left out, and only the
@@ -112,13 +150,58 @@ func (p Page) Noindex() bool {
 	return hasDirective(p.MetaRobots, "noindex") || hasDirective(p.XRobots, "noindex")
 }
 
-func hasDirective(v, d string) bool {
-	for _, part := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ',' || r == ' ' }) {
-		if part == d || part == "none" {
+// Nosnippet reports whether the page forbids a text snippet, by meta tag or
+// header: nosnippet, or max-snippet:0.
+func (p Page) Nosnippet() bool {
+	for _, v := range []string{p.MetaRobots, p.XRobots} {
+		if d := directives(v); slices.Contains(d, "nosnippet") || slices.Contains(d, "max-snippet:0") {
 			return true
 		}
 	}
 	return false
+}
+
+// robotsHeader joins the X-Robots-Tag values that apply to search. A value
+// may open with a user agent ("otherbot: noindex"): one that names a crawler
+// other than Googlebot or Bingbot says nothing about search.
+func robotsHeader(values []string) string {
+	var keep []string
+	for _, v := range values {
+		agent, rest, scoped := strings.Cut(v, ":")
+		agent = strings.ToLower(strings.TrimSpace(agent))
+		switch {
+		case !scoped, strings.ContainsAny(agent, ", "), strings.HasPrefix(agent, "max-"), agent == "unavailable_after":
+			keep = append(keep, strings.TrimSpace(v))
+		case agent == "googlebot" || agent == "bingbot":
+			keep = append(keep, strings.TrimSpace(rest))
+		}
+	}
+	return strings.Join(keep, ", ")
+}
+
+func hasDirective(v, d string) bool {
+	parts := directives(v)
+	return slices.Contains(parts, d) || slices.Contains(parts, "none")
+}
+
+// directives splits a robots value into its rules. A max-* rule may be
+// written with a space after its colon: "max-image-preview: none" is one
+// rule, and its none is not the none that means noindex. A comma ends a
+// rule, so a none after one is the none that does.
+func directives(v string) []string {
+	var out []string
+	for list := range strings.SplitSeq(strings.ToLower(v), ",") {
+		first := len(out)
+		for _, part := range strings.Fields(list) {
+			// The rule takes one value: its only colon is its last character.
+			if n := len(out); n > first && strings.HasPrefix(out[n-1], "max-") && strings.Index(out[n-1], ":") == len(out[n-1])-1 {
+				out[n-1] += part
+				continue
+			}
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 // Page returns the page at path.
@@ -138,6 +221,13 @@ func (s Site) URL(path string) string {
 	return u.String()
 }
 
+// asWritten is the URL a crawl requests for a link or canonical: its path as
+// the page wrote it, since a server may answer /a.html or /a/ and not /a,
+// with no query or fragment.
+func (s Site) asWritten(abs *url.URL) string {
+	return s.URL(escapeControls(abs.Path))
+}
+
 // LocalPath turns an href into a path on this site, or "" when it points
 // elsewhere (another host, mailto:, a fragment only).
 func (s Site) LocalPath(from, href string) string {
@@ -149,28 +239,54 @@ func (s Site) LocalPath(from, href string) string {
 }
 
 // Resolve is LocalPath for an href written on page p: it resolves against the
-// path p is served at, which a trailing slash makes a directory.
+// path p is served at, which a trailing slash makes a directory, or against
+// the page's <base href> when it has one.
 func (s Site) Resolve(p Page, href string) string {
-	return s.LocalPath(cmp.Or(p.Served, p.Path), href)
+	abs := s.resolveOn(p, href)
+	if abs == nil {
+		return ""
+	}
+	return CleanPath(abs.Path)
+}
+
+// resolveOn resolves an href written on page p the way a browser does.
+func (s Site) resolveOn(p Page, href string) *url.URL {
+	at := *s.Base
+	at.Path = cmp.Or(p.Served, p.Path)
+	if base, ok := parseRef(p.Base); ok {
+		at = *at.ResolveReference(base)
+	}
+	return s.resolveFrom(&at, href)
 }
 
 // resolveURL resolves href against the path from, or returns nil when it
 // points elsewhere or cannot be used.
 func (s Site) resolveURL(from, href string) *url.URL {
-	ref, err := url.Parse(strings.TrimSpace(href))
-	if err != nil || (ref.Scheme != "" && ref.Scheme != "http" && ref.Scheme != "https") {
+	at := *s.Base
+	at.Path = from
+	return s.resolveFrom(&at, href)
+}
+
+func (s Site) resolveFrom(at *url.URL, href string) *url.URL {
+	ref, ok := parseRef(href)
+	if !ok {
 		return nil
 	}
-	if ref.Host == "" && ref.Path == "" {
-		return nil
-	}
-	page := *s.Base
-	page.Path = from
-	abs := page.ResolveReference(ref)
+	abs := at.ResolveReference(ref)
 	if !sameHost(abs.Host, s.Base.Host) {
 		return nil
 	}
 	return abs
+}
+
+// parseRef reads an href that names a web address: not mailto:, not a
+// fragment alone, not empty.
+func parseRef(href string) (*url.URL, bool) {
+	ref, err := url.Parse(strings.TrimSpace(href))
+	if err != nil || (ref.Scheme != "" && ref.Scheme != "http" && ref.Scheme != "https") {
+		return nil, false
+	}
+	return ref, ref.Host != "" || ref.Path != ""
 }
 
 // requestPath is the path and query of u as a client would send them, which

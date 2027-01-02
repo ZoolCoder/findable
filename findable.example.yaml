@@ -18,7 +18,8 @@ targets:
     # max_pages: 300        # crawl limit with url
 
     # The first locale is the default and has no URL prefix; the others live
-    # under /<locale>/. Two or more turn on the hreflang checks.
+    # under /<locale>/. Two or more turn on the hreflang checks
+    # and meta.lang.mismatch.
     locales: [en, ro]
 
     # Pages meant to stay out of search. * matches one path segment, /**

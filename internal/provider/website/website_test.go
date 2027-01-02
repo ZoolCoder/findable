@@ -109,7 +109,7 @@ func TestRobotsBlock(t *testing.T) {
 	}
 	block := RobotsBlock(config.AICrawlers{Training: "block"})
 	r := site.ParseRobots("User-agent: *\nDisallow: /private\n\n" + block)
-	for agent, want := range map[string]bool{"GPTBot": false, "Google-Extended": false, "OAI-SearchBot": true, "Googlebot": true} {
+	for agent, want := range map[string]bool{"GPTBot": false, "Google-Extended": false, "MistralAI-Training": false, "Amazonbot": false, "OAI-SearchBot": true, "Amzn-SearchBot": true, "Googlebot": true} {
 		if r.Allowed(agent, "/") != want {
 			t.Errorf("%s allowed: %v", agent, !want)
 		}

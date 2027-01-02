@@ -29,6 +29,8 @@ Ask for a yes to this plan, in this conversation. A yes to an earlier plan does 
 
 Apply refuses when the files moved since the plan: plan again and show the new one. Never add `-yes`.
 
+When findable cannot be run from this session, the order still holds. Give the plan command alone, ask the user to run it and read what it will write, and give the apply command as the step after their yes, not in the same block.
+
 ## 4. Read the verification
 
 The tool re-plans after every apply. "applied and verified" means each file holds what the plan said. "still outstanding" means a write did not land: report it as a failure. The site itself changes only after a rebuild and a deploy, and deploying is the owner's call.

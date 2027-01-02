@@ -8,27 +8,36 @@ Every finding has a check id, a severity, the pages it was seen on and a fix.
 |===
 | Id prefix | What it looks at
 
-| `meta.title.*`, `meta.description.*` | Missing, too long or duplicated across pages.
+| `meta.title.*`, `meta.description.*` | Missing, too long or duplicated across pages; more than one in a page, saying different things (`meta.title.multiple`, `meta.description.multiple`): browsers and search engines read the first `<title>`, and a search engine picks one of the descriptions. The usual cause is a tag in the HTML template beside the one the head manager writes.
 | `meta.h1.*`, `meta.lang.missing` | One visible `<h1>`; a `lang` on `<html>`.
-| `meta.canonical.*` | Missing, relative, or on another host; a canonical naming another page that does not exist, or on a live crawl answers an error or a redirect (`meta.canonical.target`); on a live crawl, a canonical other than the exact URL the page answers 200 at, trailing slash included (`meta.canonical.redirect`).
+| `meta.lang.mismatch` | With two or more locales: an `<html lang>` in another language than the page's locale, such as `lang="en"` on a page under `/ro/`. Browsers then offer to translate the page and screen readers read it in the wrong voice. Only the language is compared: `ro-RO` matches `ro`, and the two codes of one language match, such as `nb` on a page under `/no/`. The usual cause is a `lang` written once in the HTML template.
+| `meta.viewport.missing` | No viewport meta tag, so phones lay the page out at desktop width, and Google indexes the phone rendering.
+| `meta.canonical.*` | Missing, relative, or on another host; a canonical link outside the `<head>`, where Google does not accept it: an element that cannot be in a head, such as an `<img>` or a `<div>`, ends the head for everything after it (`meta.canonical.body`); more than one canonical link naming different URLs, which search engines are likely to answer by ignoring all of them (`meta.canonical.multiple`); a canonical naming another page that does not exist, or on a live crawl answers an error or a redirect (`meta.canonical.target`); on a live crawl, a canonical other than the exact URL the page answers 200 at, trailing slash included (`meta.canonical.redirect`).
 | `meta.title.brand` | With `brand:` or `business.name`, titles that do not name the brand: a warning on locale home pages, information elsewhere.
 | `index.noindex`, `index.noindex.listed` | A page that asks not to be indexed but is not listed in `noindex:`; a noindex page in the sitemap.
-| `links.broken`, `links.orphan`, `links.redirect` | Internal links to pages that do not exist; pages nothing links to; on a live crawl, links that reach their page only through a redirect.
-| `img.alt.missing`, `social.og.missing` | Images without `alt`; no share card.
+| `index.blocked` | A page that asks to be indexed and that robots.txt keeps Googlebot or Bingbot off: the crawler cannot read it, and the bare URL can still be listed. On a live crawl this sees only rules that do not also keep `findable` out; those pages are `crawl.skipped`.
+| `index.nosnippet` | An indexable page with `nosnippet` or `max-snippet:0`, by meta tag or `X-Robots-Tag`: Google shows no description under it and keeps it out of AI Overviews (information).
+| `links.broken`, `links.orphan`, `links.redirect` | Internal links to pages that do not exist (the first hundred such paths of a page, then their number); pages nothing links to; on a live crawl, links that reach their page only through a redirect.
+| `links.text.missing` | Links that say nothing about where they lead: no text, no image `alt`, no SVG `<title>`, and no `aria-label` or `title` on the link or inside it. The usual case is a link around an icon. A link marked `aria-hidden="true"` is left out.
+| `img.alt.missing`, `social.og.missing`, `social.og.image` | Images without `alt`; no share card; an `og:image` that is not an absolute `http(s)` URL.
 | `content.thin` | Fewer words than `min_words`.
+| `content.mixed` | On an `https` site, a script, stylesheet, frame, image or media file loaded over `http://`. A browser blocks such a script, stylesheet or frame, and upgrades an image to `https` or drops it, so the page people get is not the page that was built.
+| `content.unrendered` | A page whose app root (`<div id="app">`, `root`, `q-app`, `__next`, `__nuxt` or `svelte`) is empty in the HTML and that holds under 50 words: JavaScript draws it, and a crawler that does not run scripts, as most AI crawlers do not, reads a blank page. Fix: prerender or server-render the page. `min_words: -1` does not turn this off; `ignore:` does.
 | `content.query`, `content.query.page` | Each of `queries:`: its words missing from the page's title or h1 (warning) or description (information); no page at its path.
-| `sitemap.*` | Missing or invalid (`.xml.gz` is read too); URLs on another host, unknown, not canonical; on a live crawl, URLs that answer an error, redirect or are not HTML (`sitemap.url.status`); indexable pages left out; on a live crawl, URLs that answer only after a redirect, such as one that adds a trailing slash (`sitemap.url.redirect`).
+| `sitemap.*` | Missing or invalid (`.xml.gz` is read too); a `<lastmod>` that is not a W3C date, which Google treats as invalid: a day such as `2026-09-01`, or a time with its zone offset (`sitemap.lastmod`); URLs on another host, unknown, not canonical; on a live crawl, URLs that answer an error, redirect or are not HTML (`sitemap.url.status`); indexable pages left out; on a live crawl, URLs that answer only after a redirect, such as one that adds a trailing slash (`sitemap.url.redirect`).
 | `redirect.temporary`, `redirect.chain` | Live crawl only: sitemap URLs that reach their page through a 302, 303 or 307; a URL that redirects more than once before a page answers, with every hop named.
 | `crawl.skipped`, `crawl.truncated` | Live crawl only: pages robots.txt keeps the `findable` token out of (`crawl.skipped`), and a crawl cut short by `max_pages` (`crawl.truncated`).
 | `crawl.shadowed` | A directory read found two files for one path (`a.html` and `a/index.html`); the page from `a.html` was checked and the other was not. Fix: keep one file per path.
 | `crawl.failed` | A page that could not be read, on a live crawl or a directory read (a page that does not parse), with the status or reason (Error; Information when the page only redirects to another page of the site). Fix: make the page answer 200 or parse, or remove the links and sitemap entries that lead to it.
-| `robots.*` | Missing, blocking everything, or not naming the sitemap.
-| `hreflang.*` | With two or more locales: missing, invalid, not reciprocal, no self link, no `x-default`; on a live crawl, alternates that redirect (`hreflang.redirect`).
+| `robots.*` | Missing, blocking everything, or not naming the sitemap; a misspelt directive such as `Dissallow:` or `User agent:`, which a crawler that does not guess at it skips (`robots.typo`: the first five such keys, then their number). Keys that are something else, such as `Crawl-delay` or `Content-Signal`, are left alone.
+| `hreflang.*` | With two or more locales: missing, invalid (a code is a two-letter language, then an optional script, then an optional region: `en`, `pt-BR`, `zh-Hant-TW`; the first hundred such codes of a page, then their number), not reciprocal, no self link, no `x-default`; on a live crawl, alternates that redirect (`hreflang.redirect`).
 | `schema.invalid.json`, `schema.expected` | JSON-LD that does not parse; types the config requires on a path.
 | `schema.organization.fields`, `schema.organization.sameas`, `schema.localbusiness.fields` | Name, url, logo, and `sameAs` profiles; address and telephone.
 | `schema.website.name` | With a brand set: a locale home page without a WebSite block named for it, which Google reads for the site name in results.
 | `schema.jobposting.*` | Required and recommended fields, a `validThrough` already past (informational: it is one way Google accepts to close a job), JobPosting on a listing page.
 | `schema.breadcrumb.*` | Items and positions.
+| `schema.product.fields` | A `Product` with no `name`; with none of `offers`, `review` and `aggregateRating`, one of which Google needs to show a product result; or with an offer that names no `price`, `priceSpecification` or `lowPrice`. A price of 0 counts, and an offer named by an `@id` the page does not carry is left alone.
+| `schema.faq.items` | A `FAQPage` with no `mainEntity`, a question with no `name`, or a question whose `acceptedAnswer` has no `text`. A question named by an `@id` the page does not carry is left alone.
 | `schema.article.author`, `schema.article.dates` | Article, BlogPosting, NewsArticle and the other Article types: an author with a name (warning); `datePublished` present and ISO 8601 (warning); `dateModified` present (information). Who wrote a page and when are signals search engines and AI answers weigh.
 | `about.missing`, `about.people.missing` | No about page (`/about`, `/about-us`, `/team`, `/our-team`, `/company`, `/who-we-are`, `/people`, locale prefix stripped, or any page of `@type` AboutPage); an about page whose structured data names no Person, alone or as the Organization's `founder`, `employee` or `member`. Both informational.
 | `local.*` | No Organization or LocalBusiness anywhere; a business name or phone in the JSON-LD that differs from `business:`.
@@ -42,10 +51,16 @@ Every finding has a check id, a severity, the pages it was seen on and a fix.
 |===
 | Kind | User agents
 
-| `search` | OAI-SearchBot, Claude-SearchBot, PerplexityBot
-| `user` | ChatGPT-User, Claude-User, Perplexity-User
-| `training` | GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, Bytespider
+| `search` | OAI-SearchBot, Claude-SearchBot, PerplexityBot, DuckAssistBot, MistralAI-Index, Amzn-SearchBot, Meta-WebIndexer
+| `user` | ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User, Amzn-User, Meta-ExternalFetcher
+| `training` | GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, Bytespider, MistralAI-Training, Amazonbot
 |===
+
+A user agent is in the table only when its vendor documents it as a robots.txt
+token and says what it does with a page. Amazon says Amazonbot "may be used to
+train Amazon AI models", so it counts as `training`. Amazon and Meta say their
+`user` agents (Amzn-User, Meta-ExternalFetcher) may not follow robots.txt, so a
+block for those is a request they can ignore.
 
 robots.txt is read as RFC 9309 says: a group naming the agent replaces the `*`
 group, and the longest matching rule wins.

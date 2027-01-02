@@ -12,11 +12,13 @@ import (
 // can cite the site. User agents fetch a page because a person asked an
 // assistant to read it. Training crawlers collect model training data;
 // Google-Extended controls Gemini training and grounding and does not touch
-// Google Search.
+// Google Search. A token is listed only when its vendor documents it as a
+// robots.txt user agent and says which of the three it is. Amazon and Meta
+// say their user agents may not follow robots.txt.
 var Crawlers = map[string][]string{
-	"search":   {"OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"},
-	"user":     {"ChatGPT-User", "Claude-User", "Perplexity-User"},
-	"training": {"GPTBot", "ClaudeBot", "CCBot", "Google-Extended", "Applebot-Extended", "Meta-ExternalAgent", "Bytespider"},
+	"search":   {"OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "DuckAssistBot", "MistralAI-Index", "Amzn-SearchBot", "Meta-WebIndexer"},
+	"user":     {"ChatGPT-User", "Claude-User", "Perplexity-User", "MistralAI-User", "Amzn-User", "Meta-ExternalFetcher"},
+	"training": {"GPTBot", "ClaudeBot", "CCBot", "Google-Extended", "Applebot-Extended", "Meta-ExternalAgent", "Bytespider", "MistralAI-Training", "Amazonbot"},
 }
 
 // Kinds is Crawlers' keys in a stable order.
@@ -74,10 +76,10 @@ func (c *run) llms() {
 	}
 	for _, m := range mdLink.FindAllStringSubmatch(f.Body, -1) {
 		lp := c.site.LocalPath("/", m[1])
-		if lp == "" || site.LooksLikeFile(lp) {
+		if lp == "" || c.isFile(lp) {
 			continue
 		}
-		if _, ok := c.site.Page(lp); !ok {
+		if _, ok := c.page(lp); !ok {
 			c.add("ai.llms.link", Warn, lp, "llms.txt links a path with no page", "Regenerate llms.txt, or fix the link.")
 		}
 	}

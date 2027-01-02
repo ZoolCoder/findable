@@ -24,17 +24,31 @@ The built HTML is generated. Find the template, component, content file or confi
 | Finding | Usually fixed in |
 |---|---|
 | `meta.title.*`, `meta.description.*` | the page's head/meta helper or front matter |
+| `meta.title.multiple`, `meta.description.multiple` | the HTML template: its own `<title>` or description stays in the page beside the one the head manager writes; remove the template's |
+| `meta.lang.mismatch` | the HTML template or the i18n plugin: `lang` is written once in `index.html` and every locale ships with it |
 | `meta.canonical.host` | the site's base URL setting; a preview build that names its own host as canonical |
+| `meta.canonical.body` | the layout's `<head>`: a tracking `<img>`, an `<iframe>` or a `<div>` placed above the canonical ends the head early |
+| `meta.canonical.multiple` | two places printing a canonical: the layout and an SEO plugin or a page template |
 | `index.noindex` | a robots meta left on by a layout, or a page that should be in the `noindex:` list |
+| `robots.typo` | the robots.txt source: a misspelt key, so the rule under it is not applied |
+| `index.blocked` | a `Disallow` in the robots.txt source that matches a public page |
+| `index.nosnippet` | a robots meta or `X-Robots-Tag` header set by a layout or the host's config |
+| `meta.viewport.missing`, `social.og.image` | the base layout's `<head>`; the site's base URL setting for a relative `og:image` |
 | `sitemap.*` | the sitemap generator's route list |
+| `sitemap.lastmod` | the sitemap generator's date format: a day, or a time with its zone offset |
 | `links.broken`, `links.orphan` | navigation, footer, related links |
+| `content.mixed` | the template or component that writes the `http://` address (an old embed, a CDN link, content pasted from a CMS): change it to `https://` |
+| `links.text.missing` | the component that draws icon links (social icons, a logo link, card arrows): add words or an `aria-label`, or an `alt` on the linked image |
 | `hreflang.*` | the i18n head helper (see the `international` skill) |
 | `schema.*` | JSON-LD builders (see the `schema` skill) |
 
 ## 3. Judgement findable leaves to you
 
+- `index.blocked` on a page the owner wants out of search: a `Disallow` does not do that, because the URL can still be listed. Allow the crawl, add noindex and list the path in `noindex:`.
+- `index.nosnippet` can be a licensing decision (publishers use it). Ask before removing it.
 - `index.noindex` on a page may be intended (gated pages, thank-you pages). Ask the owner, then either remove the noindex or add the path to `noindex:`.
 - A long title can be right when the extra words are what people search for. Lead with those words; brand last.
+- `content.unrendered` means the build ships an empty app shell: the text exists only after JavaScript runs. Prerender the routes (vite-ssg, Nuxt generate, a static export) before fixing anything else on that page, because the other findings on it describe the empty shell.
 - `content.thin` is a note, not a rule: a contact page can be short. Thin service and location pages are the ones that hurt.
 - `ignore:` silences a check for good. Use it only for a decision the owner made, and say so in a comment beside it.
 

@@ -36,10 +36,10 @@ targets:
 | `targets[].provider` | `site`.
 | `targets[].path` | A built directory, read offline. Exclusive with `url`.
 | `targets[].url` | A live site to crawl instead, following its sitemap and links on its own host.
-| `targets[].base_url` | The public origin the built pages are served at. Required with `path`; rejected with `url`, where the crawled origin is the judged one.
+| `targets[].base_url` | The public origin the built pages are served at. Required with `path`; rejected with `url`, where the crawled origin is the judged one. An origin only, as `url` is: a value with a path, such as `https://example.com/project`, is refused, because findable judges a site from the root of its host.
 | `targets[].max_pages` | Crawl limit with `url`. Default 300.
 | `targets[].write_dir` | Where `apply` writes robots.txt, llms.txt and, with `llms_txt.full`, llms-full.txt: the static directory the build copies unchanged. Without it, nothing is written and those changes are `MANUAL`.
-| `targets[].locales` | The first is the default with no prefix; the others live under `/<locale>/`. Two or more turn on the hreflang checks.
+| `targets[].locales` | The first is the default with no prefix; the others live under `/<locale>/`. Two or more turn on the hreflang checks and `meta.lang.mismatch`.
 | `targets[].noindex` | Paths meant to stay out of search. `*` matches one segment, `/**` any depth.
 | `targets[].schema` | Per path pattern, the JSON-LD types each page must carry.
 | `targets[].business` | Name and phones the JSON-LD must agree with (NAP). A branch suffix after the name is accepted.

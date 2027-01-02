@@ -26,9 +26,9 @@ func (c *run) redirects() {
 		if !ok {
 			continue
 		}
-		if !sameURL(u, p.URL) {
+		if !samePage(u, p.URL) {
 			c.add("sitemap.url.redirect", Error, p.Path, "the sitemap lists URLs that redirect",
-				fmt.Sprintf("List each page at the URL it answers 200 at, e.g. %s, not %s%s.", p.URL, u, codes(p.Redirects)))
+				fmt.Sprintf("List each page at the URL it answers 200 at, e.g. %s, not %s%s.", site.Quote(p.URL), site.Quote(u), codes(p.Redirects)))
 		}
 		if slices.ContainsFunc(p.Redirects, temporary) {
 			c.add("redirect.temporary", Warn, p.Path, "a permanent move answers with a temporary redirect (302, 303 or 307)",
@@ -41,7 +41,7 @@ func (c *run) redirects() {
 			continue // one redirect: the checks above and below name it
 		}
 		c.add("redirect.chain", Warn, from, "a URL redirects more than once",
-			fmt.Sprintf("Redirect each URL straight to its final one, e.g. %s straight to %s; it now goes %s. Each hop costs crawl budget and a share of the ranking signals.", chain[0].URL, chain[len(chain)-1].URL, describe(chain)))
+			fmt.Sprintf("Redirect each URL straight to its final one, e.g. %s straight to %s; it now goes %s. Each hop costs crawl budget and a share of the ranking signals.", site.Quote(chain[0].URL), site.Quote(chain[len(chain)-1].URL), describe(chain)))
 	}
 	for _, p := range c.indexable {
 		if p.URL == "" {
@@ -49,22 +49,22 @@ func (c *run) redirects() {
 		}
 		if p.Canonical != "" {
 			// A canonical on another scheme or host is meta.canonical.host already.
-			if canon := absURL(p.URL, p.Canonical); !sameURL(canon, p.URL) && c.onBase(canon) {
+			if canon := absURL(p.URL, p.Canonical); !samePage(canon, p.URL) && c.onBase(canon) {
 				c.add("meta.canonical.redirect", Error, p.Path, "the canonical is not the URL the page answers at",
-					fmt.Sprintf("Name the URL each page answers at as its canonical, e.g. %s, not %s; or serve the page at the canonical without a redirect.", p.URL, canon))
+					fmt.Sprintf("Name the URL each page answers at as its canonical, e.g. %s, not %s; or serve the page at the canonical without a redirect.", site.Quote(p.URL), site.Quote(canon)))
 			}
 		}
 		for _, href := range sortedValues(p.Hreflang) {
 			if alt, to, ok := c.redirected(p, href); ok {
 				c.add("hreflang.redirect", Warn, p.Path, "hreflang alternates name URLs that redirect",
-					fmt.Sprintf("Name each alternate at the URL it answers at, e.g. %s, not %s.", to, alt))
+					fmt.Sprintf("Name each alternate at the URL it answers at, e.g. %s, not %s.", site.Quote(to), site.Quote(alt)))
 				break
 			}
 		}
 		for _, href := range p.Links {
 			if from, to, ok := c.redirected(p, href); ok {
 				c.add("links.redirect", Info, p.Path, "internal links point at URLs that redirect",
-					fmt.Sprintf("Link the final URL, e.g. %s, not %s.", to, from))
+					fmt.Sprintf("Link the final URL, e.g. %s, not %s.", site.Quote(to), site.Quote(from)))
 				break
 			}
 		}
@@ -74,7 +74,7 @@ func (c *run) redirects() {
 // onBase reports whether u has the scheme and host the site is audited at.
 func (c *run) onBase(u string) bool {
 	parsed, err := url.Parse(u)
-	return err == nil && parsed.Host == c.site.Base.Host && parsed.Scheme == c.site.Base.Scheme
+	return err == nil && strings.EqualFold(parsed.Host, c.site.Base.Host) && parsed.Scheme == c.site.Base.Scheme
 }
 
 // canonicalTargets checks a canonical that names another page: that page must
@@ -90,7 +90,7 @@ func (c *run) canonicalTargets() {
 		if lp == "" || site.LooksLikeFile(lp) {
 			continue
 		}
-		if _, ok := c.site.Page(lp); ok {
+		if _, ok := c.page(lp); ok {
 			continue
 		}
 		if why, failed := c.site.Failed[lp]; failed {
@@ -106,7 +106,7 @@ func (c *run) canonicalTargets() {
 func describe(chain []site.Hop) string {
 	parts := make([]string, len(chain))
 	for i, h := range chain {
-		parts[i] = fmt.Sprintf("%s (%d)", h.URL, h.Code)
+		parts[i] = fmt.Sprintf("%s (%d)", site.Quote(h.URL), h.Code)
 	}
 	return strings.Join(parts, ", then ")
 }
@@ -118,7 +118,7 @@ func (c *run) redirected(p site.Page, href string) (from, to string, ok bool) {
 	if lp == "" || site.LooksLikeFile(lp) {
 		return "", "", false
 	}
-	target, found := c.site.Page(lp)
+	target, found := c.page(lp)
 	if !found || target.URL == "" {
 		return "", "", false
 	}
@@ -127,12 +127,12 @@ func (c *run) redirected(p site.Page, href string) (from, to string, ok bool) {
 		return "", "", false
 	}
 	u.RawQuery = ""
-	return u.String(), target.URL, !sameURL(u.String(), target.URL)
+	return u.String(), target.URL, !samePage(u.String(), target.URL)
 }
 
 // served is the crawled page a URL names, when the crawl read it.
 func (c *run) served(u string) (site.Page, bool) {
-	p, ok := c.site.Page(c.site.LocalPath("/", u))
+	p, ok := c.page(c.site.LocalPath("/", u))
 	return p, ok && p.URL != ""
 }
 
@@ -150,9 +150,13 @@ func absURL(base, href string) string {
 	return u.String()
 }
 
-// sameURL compares two URLs as a server tells them apart: scheme, host, path
-// with its trailing slash, and query. An empty path is the root.
-func sameURL(a, b string) bool {
+// samePage reports whether two URLs name one page at one address, as a
+// server tells them apart: scheme, host and path with its trailing slash. An
+// empty path is the root. The query does not count: a crawl reads each path
+// once, so the URL a page answered at carries the query of the first address
+// that named it, and a second sitemap entry, a link or a canonical with
+// another query is not a redirect.
+func samePage(a, b string) bool {
 	ua, errA := url.Parse(a)
 	ub, errB := url.Parse(b)
 	if errA != nil || errB != nil {
@@ -163,7 +167,7 @@ func sameURL(a, b string) bool {
 		if p == "" {
 			p = "/"
 		}
-		return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + p + "?" + u.RawQuery
+		return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + p
 	}
 	return key(ua) == key(ub)
 }
@@ -238,7 +242,7 @@ func names(text, brand string) bool {
 // where engines weigh them most: the title and the h1, then the description.
 func (c *run) queries() {
 	for _, q := range c.t.Queries {
-		p, ok := c.site.Page(site.CleanPath(q.Path))
+		p, ok := c.page(site.CleanPath(q.Path))
 		if !ok {
 			c.add("content.query.page", Warn, q.Path, fmt.Sprintf("no page was read at %s to answer %q", q.Path, q.Query),
 				"Build the page, or point the query at the page that answers it.")

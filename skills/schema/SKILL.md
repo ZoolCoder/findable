@@ -34,7 +34,8 @@ Write the matching rules into `schema:` in findable.yaml so every future page is
 
 - Mark up only what the page shows. Every value in the JSON-LD must be visible to the reader.
 - No self-serving reviews: an `AggregateRating` a business gives itself is not eligible for stars. **Never** write ratings or reviews that real customers did not give.
-- FAQ rich results show only for well-known government and health sites. FAQPage markup still helps AI answers, but promise no stars or dropdowns.
+- A `Product` needs a `name` and one of `offers`, `review` or `aggregateRating`; each offer needs a `price` (an `AggregateOffer` a `lowPrice`) and should name its `priceCurrency`. Mark up only the price, reviews and rating the page itself shows. findable reports the gaps as `schema.product.fields`.
+- FAQ rich results show only for well-known government and health sites. FAQPage markup still helps AI answers, but promise no stars or dropdowns. Each `Question` needs the question in `name` and an `acceptedAnswer` with the answer in `text`; findable reports a FAQPage without them as `schema.faq.items`.
 - HowTo rich results are gone. Skip HowTo markup.
 - One entity, one name: the Organization name matches the logo, the site and the Google Business Profile. findable's `local.nap.mismatch` checks this when `business:` is set.
 

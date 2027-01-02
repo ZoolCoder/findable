@@ -33,15 +33,21 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 		return Site{}, fmt.Errorf("read %s: %w", dir, err)
 	}
 	defer func() { _ = root.Close() }()
-	s := Site{Base: base, Failed: map[string]string{}, Shadowed: map[string]string{}}
+	s := Site{Base: base, Failed: map[string]string{}, Shadowed: map[string]string{}, Files: map[string]bool{}}
 	s.Robots = readFile(root, "robots.txt")
 	s.LLMs = readFile(root, "llms.txt")
 	s.LLMsFull = readFile(root, "llms-full.txt")
-	s.Sitemap = dirSitemap(root, base)
+	s.Sitemap = dirSitemap(root, base, ParseRobots(s.Robots.Body).Sitemaps)
 
+	// at is where each path's page stands in s.Pages until they are sorted.
+	at := map[string]int{}
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() || !strings.HasSuffix(name, ".html") || slices.Contains(Skip, path.Base(name)) {
+		if err != nil || !d.Type().IsRegular() || slices.Contains(Skip, path.Base(name)) {
 			return err
+		}
+		if !strings.HasSuffix(name, ".html") {
+			s.Files[escapeControls("/"+name)] = true
+			return nil
 		}
 		b, err := root.ReadFile(name)
 		if err != nil {
@@ -49,11 +55,11 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 		}
 		page, err := Parse(bytes.NewReader(b), CleanPath("/"+name))
 		if err != nil {
-			s.Failed[servedPath(name)] = "could not be parsed: " + err.Error()
+			s.Failed[servedPath(name)] = "could not be parsed: " + short(err.Error())
 			return nil
 		}
 		page.Served = servedPath(name)
-		s.addFilePage(page, name)
+		s.addFilePage(at, page, name)
 		return nil
 	})
 	slices.SortFunc(s.Pages, func(a, b Page) int { return strings.Compare(a.Path, b.Path) })
@@ -62,9 +68,10 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 
 // addFilePage adds the page read from file name, keeping only one page per
 // path: a.html wins over a/index.html.
-func (s *Site) addFilePage(page Page, name string) {
-	i := slices.IndexFunc(s.Pages, func(p Page) bool { return p.Path == page.Path })
-	if i < 0 {
+func (s *Site) addFilePage(at map[string]int, page Page, name string) {
+	i, found := at[page.Path]
+	if !found {
+		at[page.Path] = len(s.Pages)
 		s.Pages = append(s.Pages, page)
 		return
 	}
@@ -96,24 +103,40 @@ func readFile(root *os.Root, name string) File {
 	return File{Found: true, Body: string(b)}
 }
 
-// dirSitemap reads sitemap.xml and, for an index, each child sitemap the
-// build wrote next to it.
-func dirSitemap(root *os.Root, base *url.URL) Sitemap {
-	return collectSitemap([]string{"sitemap.xml"}, true, func(loc string) ([]byte, error) {
+// dirSitemap reads the sitemaps robots.txt names, or sitemap.xml when it
+// names none, and for an index each child sitemap the build wrote next to it.
+func dirSitemap(root *os.Root, base *url.URL, named []string) Sitemap {
+	roots, optional := named, false
+	if len(roots) == 0 {
+		roots, optional = []string{"sitemap.xml"}, true
+	}
+	return collectSitemap(roots, optional, func(loc string) ([]byte, error) {
 		name := strings.TrimPrefix(loc, "/")
 		if u, err := url.Parse(loc); err == nil && u.Host != "" {
 			if !sameHost(u.Host, base.Host) {
-				return nil, fmt.Errorf("%s is on another host", loc)
+				return nil, errors.New("it is on another host")
 			}
 			name = strings.TrimPrefix(u.Path, "/")
 		}
-		return root.ReadFile(name)
+		b, err := root.ReadFile(name)
+		// collectSitemap names the sitemap, quoted; the path error would
+		// repeat it as written.
+		if pathErr := (*fs.PathError)(nil); errors.As(err, &pathErr) {
+			err = pathErr.Err
+		}
+		return b, err
 	})
 }
 
 const (
 	maxSitemapFiles = 50
 	maxSitemapURLs  = 50000
+	// maxSitemapErrors is how many sitemaps that could not be read are
+	// named: an index may list fifty that all fail.
+	maxSitemapErrors = 5
+	// maxSitemapDepth is how deep a sitemap's elements may nest. The
+	// protocol and its image, video and news extensions stay within five.
+	maxSitemapDepth = 16
 )
 
 // collectSitemap flattens the sitemaps at roots and their children. With
@@ -126,11 +149,26 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 		errs      []error
 		truncated bool
 	)
+	unnamed := 0
+	failed := func(err error) {
+		if len(errs) < maxSitemapErrors {
+			errs = append(errs, err)
+			return
+		}
+		unnamed++
+	}
 	var queue []string
 	queued := map[string]bool{}
+	// An index may name far more sitemaps than are read: past the number a
+	// sitemap may hold, the names are counted as more and not kept.
+	more := false
 	enqueue := func(locs ...string) {
 		for _, loc := range locs {
-			if !queued[loc] {
+			switch {
+			case queued[loc]:
+			case len(queued) >= maxSitemapURLs:
+				more = true
+			default:
 				queued[loc] = true
 				queue = append(queue, loc)
 			}
@@ -146,25 +184,31 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 		if err != nil {
 			missing := errors.Is(err, errNotFound) || errors.Is(err, fs.ErrNotExist)
 			if !optional || !missing || !slices.Contains(roots, loc) {
-				errs = append(errs, fmt.Errorf("%s: %w", loc, err))
+				failed(fmt.Errorf("%s: %s", Quote(loc), cause(err)))
 			}
 			continue
 		}
 		sm.Found = true
-		urls, children, err := parseSitemap(b)
+		urls, children, badDates, err := parseSitemap(b)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", loc, err))
+			failed(fmt.Errorf("%s: %w", Quote(loc), err))
 			continue
 		}
+		sm.BadDates = append(sm.BadDates, badDates[:min(len(badDates), maxSitemapURLs-len(sm.BadDates))]...)
 		if room := maxSitemapURLs - len(sm.URLs); len(urls) > room {
 			urls, truncated = urls[:room], true
 		}
 		sm.URLs = append(sm.URLs, urls...)
 		enqueue(children...)
 	}
+	if unnamed > 0 {
+		errs = append(errs, fmt.Errorf("%d more sitemaps could not be read", unnamed))
+	}
 	switch {
 	case truncated:
 		errs = append(errs, fmt.Errorf("more than %d URLs; the rest are ignored", maxSitemapURLs))
+	case more:
+		errs = append(errs, fmt.Errorf("stopped after %d sitemaps; more than %d left unread", filesRead, len(queue)))
 	case len(queue) > 0:
 		errs = append(errs, fmt.Errorf("stopped after %d sitemaps; %d left unread", filesRead, len(queue)))
 	}
@@ -182,36 +226,153 @@ var maxFollowPaths = 50000
 // maxSitemap caps a gzipped sitemap once unpacked: the protocol allows 50 MB.
 const maxSitemap = 50 << 20
 
-func parseSitemap(b []byte) (urls, children []string, err error) {
+// sitemapCharset reads a sitemap declared as Latin-1 or ASCII, which every
+// reader copes with. The protocol asks for UTF-8, so any other encoding is an
+// error that says so.
+func sitemapCharset(label string, in io.Reader) (io.Reader, error) {
+	switch strings.ToLower(strings.TrimSpace(label)) {
+	case "iso-8859-1", "latin1", "latin-1", "us-ascii", "ascii":
+		b, err := io.ReadAll(in)
+		if err != nil {
+			return nil, err
+		}
+		var utf8 strings.Builder
+		utf8.Grow(len(b))
+		for _, c := range b {
+			utf8.WriteRune(rune(c))
+		}
+		return strings.NewReader(utf8.String()), nil
+	}
+	return nil, errors.New("a sitemap must be UTF-8")
+}
+
+// parseSitemap reads the entries of a sitemap or a sitemap index one at a
+// time and stops one past the number a sitemap may hold: a file of millions
+// of empty entries is a few bytes each on disk and far more once decoded.
+func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, err error) {
 	if bytes.HasPrefix(b, []byte{0x1f, 0x8b}) {
 		if b, err = gunzip(b); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
-	var doc struct {
-		XMLName xml.Name
-		URLs    []struct {
-			Loc string `xml:"loc"`
-		} `xml:"url"`
-		Maps []struct {
-			Loc string `xml:"loc"`
-		} `xml:"sitemap"`
+	dec := xml.NewDecoder(bytes.NewReader(b))
+	// The decoder asks for a reader at every <?xml?> declaration it meets,
+	// and each conversion reads the rest of the file and can double it.
+	declared := false
+	// encoding is why the declared encoding was refused. The decoder reports
+	// it behind the label as the sitemap wrote it, at any length.
+	var encoding error
+	dec.CharsetReader = func(label string, in io.Reader) (io.Reader, error) {
+		if declared {
+			encoding = errors.New("the sitemap declares its encoding more than once")
+			return nil, encoding
+		}
+		declared = true
+		r, err := sitemapCharset(label, in)
+		if err != nil {
+			encoding = fmt.Errorf("its encoding is %s: %w", Quote(label), err)
+		}
+		return r, err
 	}
-	if err := xml.Unmarshal(b, &doc); err != nil {
-		return nil, nil, err
+	fail := func(err error) ([]string, []string, []SitemapDate, error) {
+		switch {
+		case encoding != nil:
+			err = encoding
+		case errors.Is(err, io.EOF):
+			err = errors.New("it has no root element")
+		default:
+			// The decoder's errors repeat the sitemap's own text.
+			err = errors.New(Quote(err.Error()))
+		}
+		return nil, nil, nil, err
 	}
-	switch doc.XMLName.Local {
+	root, err := sitemapRoot(dec)
+	if err != nil {
+		return fail(err)
+	}
+	switch root.Name.Local {
 	case "urlset", "sitemapindex":
 	default:
-		return nil, nil, fmt.Errorf("root element is <%s>, not <urlset> or <sitemapindex>", doc.XMLName.Local)
+		return nil, nil, nil, fmt.Errorf("root element is %s, not <urlset> or <sitemapindex>", Quote("<"+root.Name.Local+">"))
 	}
-	for _, u := range doc.URLs {
-		urls = append(urls, strings.TrimSpace(u.Loc))
+	// The depths are the root's 1, an entry's 2 and its <loc>'s 3. The
+	// decoder keeps every open element, so the tokens are counted here and
+	// nothing is handed to it to decode or skip as a whole.
+	var (
+		depth   = 1
+		into    *[]string // where the open entry goes
+		field   string    // the open <loc> or <lastmod> of that entry
+		text    strings.Builder
+		loc     string
+		lastmod *string
+	)
+	for depth > 0 && len(urls) <= maxSitemapURLs && len(children) <= maxSitemapURLs {
+		tok, err := dec.Token()
+		if err != nil {
+			return fail(err)
+		}
+		switch tok := tok.(type) {
+		case xml.StartElement:
+			if depth++; depth > maxSitemapDepth {
+				return nil, nil, nil, fmt.Errorf("its elements are nested more than %d deep", maxSitemapDepth)
+			}
+			switch name := tok.Name.Local; {
+			case depth == 2 && name == "url":
+				into, loc, lastmod = &urls, "", nil
+			case depth == 2 && name == "sitemap":
+				into, loc, lastmod = &children, "", nil
+			case depth == 3 && into != nil && (name == "loc" || name == "lastmod"):
+				field = name
+				text.Reset()
+			}
+		case xml.CharData:
+			if depth == 3 && field != "" {
+				text.Write(tok)
+			}
+		case xml.EndElement:
+			switch {
+			case depth == 3 && field == "loc":
+				loc = strings.TrimSpace(text.String())
+			case depth == 3 && field == "lastmod":
+				lastmod = new(strings.TrimSpace(text.String()))
+			case depth == 2 && into != nil:
+				*into = append(*into, loc)
+				if lastmod != nil && !w3cDatetime(*lastmod) {
+					badDates = append(badDates, SitemapDate{Loc: loc, Value: *lastmod})
+				}
+				into = nil
+			}
+			if depth == 3 {
+				field = ""
+			}
+			depth--
+		}
 	}
-	for _, m := range doc.Maps {
-		children = append(children, strings.TrimSpace(m.Loc))
+	return urls, children, badDates, nil
+}
+
+// sitemapRoot skips the prolog of an XML document.
+func sitemapRoot(dec *xml.Decoder) (xml.StartElement, error) {
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return xml.StartElement{}, err
+		}
+		if start, ok := tok.(xml.StartElement); ok {
+			return start, nil
+		}
 	}
-	return urls, children, nil
+}
+
+// w3cDatetime reports whether s is a date as the sitemap protocol writes
+// one: a year, a month or a day, or a day with a time and a zone offset.
+func w3cDatetime(s string) bool {
+	for _, layout := range []string{"2006", "2006-01", "2006-01-02", "2006-01-02T15:04Z07:00", "2006-01-02T15:04:05Z07:00"} {
+		if _, err := time.Parse(layout, s); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func gunzip(b []byte) ([]byte, error) {
@@ -255,31 +416,35 @@ const (
 // home page instead. Pages robots.txt keeps findable out of are skipped.
 func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 	client := c.Client
-	// robots.txt and the sitemaps are read before any rule exists.
-	c.Client = sameHostClient(client, base, Robots{})
+	// robots.txt is read before any rule exists.
+	c.Client = sameHostClient(client, base, AgentRules{})
 	c.Max = cmpOr(c.Max, 300)
 	c.Workers = cmpOr(c.Workers, 4)
-	s := Site{Base: base, Live: true, Failed: map[string]string{}, Hops: map[string][]Hop{}}
+	s := Site{Base: base, Live: true, Failed: map[string]string{}, Hops: map[string][]Hop{}, Files: map[string]bool{}}
 
-	robots, err := c.text(ctx, s.URL("/robots.txt"), maxBody)
+	robots, err := c.read(ctx, s.URL("/robots.txt"), maxBody)
 	if err != nil && !errors.Is(err, errNotFound) {
-		return Site{}, fmt.Errorf("reach %s: %w", base, err)
+		if ctx.Err() != nil {
+			return Site{}, fmt.Errorf("crawl %s: %w", base, ctx.Err())
+		}
+		return Site{}, fmt.Errorf("reach %s: %s", s.URL("/robots.txt"), cause(err))
 	}
 	s.Robots = robots
-	s.LLMs, _ = c.text(ctx, s.URL("/llms.txt"), maxBody)
-	s.LLMsFull, _ = c.text(ctx, s.URL("/llms-full.txt"), maxBody)
-	rules := ParseRobots(robots.Body)
+	parsed := ParseRobots(robots.Body)
+	rules := parsed.For(robotsToken)
 	c.Client = sameHostClient(client, base, rules)
-	roots, optional := rules.Sitemaps, false
+	s.LLMs, _ = c.read(ctx, s.URL("/llms.txt"), maxBody)
+	s.LLMsFull, _ = c.read(ctx, s.URL("/llms-full.txt"), maxBody)
+	roots, optional := parsed.Sitemaps, false
 	if len(roots) == 0 {
 		roots, optional = []string{s.URL("/sitemap.xml")}, true
 	}
 	s.Sitemap = collectSitemap(roots, optional, func(loc string) ([]byte, error) {
 		u, err := url.Parse(loc)
 		if err != nil || !sameHost(u.Host, base.Host) {
-			return nil, fmt.Errorf("%s is not on %s; findable reads sitemaps on the site's own host only", loc, base.Host)
+			return nil, fmt.Errorf("it is not on %s; findable reads sitemaps on the site's own host only", base.Host)
 		}
-		f, err := c.text(ctx, loc, maxSitemap)
+		f, err := c.read(ctx, loc, maxSitemap)
 		return []byte(f.Body), err
 	})
 
@@ -312,13 +477,13 @@ func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 // at most maxRedirects redirects and never one to another host: the
 // redirect response comes back instead, and the crawl reports it. A redirect
 // to a path rules disallow is not followed either.
-func sameHostClient(client *http.Client, base *url.URL, rules Robots) *http.Client {
+func sameHostClient(client *http.Client, base *url.URL, rules AgentRules) *http.Client {
 	c := http.Client{Timeout: 20 * time.Second}
 	if client != nil {
 		c = *client
 	}
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) > maxRedirects || !sameHost(req.URL.Host, base.Host) || !rules.Allowed(robotsToken, requestPath(req.URL)) {
+		if len(via) > maxRedirects || !sameHost(req.URL.Host, base.Host) || !rules.Allowed(requestPath(req.URL)) {
 			return http.ErrUseLastResponse
 		}
 		return nil
@@ -334,7 +499,7 @@ type fetch struct{ path, url, raw string }
 // pages fetches the queue, and with follow also every same-site link the
 // pages carry, until Max. A page that does not answer 200 with HTML goes in
 // s.Failed with the reason.
-func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch, follow bool) {
+func (c Crawler) pages(ctx context.Context, s *Site, rules AgentRules, queue []fetch, follow bool) {
 	var mu sync.Mutex
 	seen := map[string]bool{}
 	capped := false
@@ -347,10 +512,12 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 	attempts, budget := 0, c.Max*attemptsPerPage+len(queue)
 	for len(queue) > 0 && len(s.Pages) < c.Max && attempts < budget && ctx.Err() == nil {
 		var batch []fetch
-		for len(queue) > 0 && len(batch) < min(c.Workers, c.Max-len(s.Pages), budget-attempts) {
+		// Passing over a page robots.txt disallows costs no request, and a
+		// long robots.txt makes each one slow: an interrupt ends that too.
+		for len(queue) > 0 && len(batch) < min(c.Workers, c.Max-len(s.Pages), budget-attempts) && ctx.Err() == nil {
 			f := queue[0]
 			queue = queue[1:]
-			if rules.Allowed(robotsToken, cmp.Or(f.raw, f.path)) {
+			if rules.Allowed(cmp.Or(f.raw, f.path)) {
 				batch = append(batch, f)
 			} else {
 				s.Skipped = append(s.Skipped, f.path)
@@ -370,6 +537,10 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 					s.Skipped = append(s.Skipped, f.path)
 					return
 				}
+				if r.file {
+					s.Files[f.path] = true
+					return
+				}
 				if r.why != "" {
 					s.Failed[f.path] = r.why
 					// A same-host redirect to another page: read that page.
@@ -379,7 +550,7 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 							return
 						}
 						seen[r.final] = true
-						queue = append(queue, fetch{path: r.final, url: s.URL(r.final), raw: r.finalRaw})
+						queue = append(queue, fetch{path: r.final, url: s.asWritten(r.finalURL), raw: r.finalRaw})
 					}
 					return
 				}
@@ -387,13 +558,13 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 				s.Pages = append(s.Pages, page)
 				// The canonical is the URL search engines index, so its
 				// status matters even when nothing else leads there.
-				if abs := s.resolveURL(cmp.Or(page.Served, page.Path), page.Canonical); abs != nil {
+				if abs := s.resolveOn(page, page.Canonical); abs != nil {
 					if lp := CleanPath(abs.Path); !seen[lp] && !LooksLikeFile(lp) {
 						if len(seen) >= maxFollowPaths {
 							capped = true
 						} else {
 							seen[lp] = true
-							queue = append(queue, fetch{path: lp, url: s.URL(lp), raw: requestPath(abs)})
+							queue = append(queue, fetch{path: lp, url: s.asWritten(abs), raw: requestPath(abs)})
 						}
 					}
 				}
@@ -401,7 +572,7 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 					return
 				}
 				for _, href := range page.Links {
-					abs := s.resolveURL(cmp.Or(page.Served, page.Path), href)
+					abs := s.resolveOn(page, href)
 					if abs == nil {
 						continue
 					}
@@ -417,7 +588,7 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 					// The fetch drops the query, so robots.txt is tested on the same URL.
 					noQuery := *abs
 					noQuery.RawQuery = ""
-					queue = append(queue, fetch{path: lp, url: s.URL(lp), raw: requestPath(&noQuery)})
+					queue = append(queue, fetch{path: lp, url: s.asWritten(abs), raw: requestPath(&noQuery)})
 				}
 			})
 		}
@@ -432,29 +603,34 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules Robots, queue []fetch
 type fetched struct {
 	page  Page
 	final string
+	// finalURL is the URL the final response came from, requested again
+	// as it is: the server may not answer its clean path.
+	finalURL *url.URL
 	// finalRaw is the path as the final response was requested, which
 	// robots.txt rules are tested against when that page is fetched.
 	finalRaw string
 	hops     []Hop
 	why      string
+	// file is set when the URL answers 200 with a file that is not HTML.
+	file bool
 	// disallowed is set when the page redirects to a path robots.txt keeps
 	// findable out of: the page is skipped, not failed.
 	disallowed bool
 }
 
-func (c Crawler) page(ctx context.Context, f fetch, rules Robots) fetched {
+func (c Crawler) page(ctx context.Context, f fetch, rules AgentRules) fetched {
 	resp, err := c.get(ctx, f.url)
 	if err != nil {
-		return fetched{why: "did not answer: " + err.Error()}
+		return fetched{why: "did not answer: " + cause(err)}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	r := fetched{hops: hops(resp)}
 	if loc := resp.Header.Get("Location"); resp.StatusCode >= 300 && resp.StatusCode < 400 {
-		if next, err := resp.Request.URL.Parse(loc); err == nil && sameHost(next.Host, resp.Request.URL.Host) && !rules.Allowed(robotsToken, requestPath(next)) {
-			r.why, r.disallowed = fmt.Sprintf("redirects (%d) to %s, which robots.txt disallows", resp.StatusCode, loc), true
+		if next, err := resp.Request.URL.Parse(loc); err == nil && sameHost(next.Host, resp.Request.URL.Host) && !rules.Allowed(requestPath(next)) {
+			r.why, r.disallowed = fmt.Sprintf("redirects (%d) to %s, which robots.txt disallows", resp.StatusCode, Quote(loc)), true
 			return r
 		}
-		r.why = fmt.Sprintf("redirects (%d) to %s, off the site or past %d hops", resp.StatusCode, loc, maxRedirects)
+		r.why = fmt.Sprintf("redirects (%d) to %s, off the site or past %d hops", resp.StatusCode, Quote(loc), maxRedirects)
 		return r
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -462,20 +638,23 @@ func (c Crawler) page(ctx context.Context, f fetch, rules Robots) fetched {
 		return r
 	}
 	if got := CleanPath(resp.Request.URL.Path); got != f.path {
-		r.final, r.finalRaw, r.why = got, requestPath(resp.Request.URL), "redirects to "+got
+		r.final, r.finalURL, r.finalRaw, r.why = got, resp.Request.URL, requestPath(resp.Request.URL), "redirects to "+Quote(got)
 		return r
 	}
 	if !strings.Contains(resp.Header.Get("Content-Type"), "html") {
-		r.why = "is not HTML (" + resp.Header.Get("Content-Type") + ")"
+		// A document, a feed or a calendar file a page links to is not a
+		// page that failed. Without an extension, it was meant as a page.
+		r.file = path.Ext(f.path) != ""
+		r.why = "is not HTML (" + Quote(resp.Header.Get("Content-Type")) + ")"
 		return r
 	}
 	page, err := Parse(io.LimitReader(resp.Body, maxBody), f.path)
 	if err != nil {
-		r.why = "does not parse: " + err.Error()
+		r.why = "does not parse: " + cause(sent{err})
 		return r
 	}
 	page.Served = escapeControls(resp.Request.URL.Path)
-	page.XRobots = resp.Header.Get("X-Robots-Tag")
+	page.XRobots = robotsHeader(resp.Header.Values("X-Robots-Tag"))
 	served := *resp.Request.URL
 	served.Fragment = ""
 	page.URL = served.String()
@@ -508,32 +687,55 @@ func redirectCodes(chain []Hop) []int {
 
 var errNotFound = errors.New("not found")
 
-// text reads a text file of at most limit bytes. A 5xx or 429 answer is an
+// sent is an error from the exchange with the site. The client words it
+// partly as the server chose: the names in a certificate, a status line.
+type sent struct{ error }
+
+func (e sent) Unwrap() error { return e.error }
+
+// cause is why a request failed, cut. What came from the exchange is quoted
+// as the site's own text, without the address a client error repeats: the
+// message names the address already.
+func cause(err error) string {
+	var theirs sent
+	if !errors.As(err, &theirs) {
+		return short(err.Error())
+	}
+	err = theirs.error
+	if client := (*url.Error)(nil); errors.As(err, &client) {
+		err = client.Err
+	}
+	return Quote(err.Error())
+}
+
+// read reads a text file of at most limit bytes. A 5xx or 429 answer is an
 // error, not a missing file: RFC 9309 treats an unreachable robots.txt as
 // disallowing everything, so the crawl must not go on as if there were none.
-func (c Crawler) text(ctx context.Context, u string, limit int64) (File, error) {
+// The error does not name u: a sitemap's address is the site's own text, and
+// the caller quotes it.
+func (c Crawler) read(ctx context.Context, u string, limit int64) (File, error) {
 	resp, err := c.get(ctx, u)
 	if err != nil {
 		return File{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
-		return File{}, fmt.Errorf("%s: unreachable (%d)", u, resp.StatusCode)
+		return File{}, fmt.Errorf("unreachable (%d)", resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return File{}, fmt.Errorf("%s: %w (%d)", u, errNotFound, resp.StatusCode)
+		return File{}, fmt.Errorf("%w (%d)", errNotFound, resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return File{}, err
+		return File{}, sent{err}
 	}
 	if int64(len(b)) > limit {
-		return File{}, fmt.Errorf("%s: larger than %d MB", u, limit>>20)
+		return File{}, fmt.Errorf("larger than %d MB", limit>>20)
 	}
 	// A single-page app answers 200 with its HTML shell for any path: that
 	// is not a robots.txt or a sitemap.
 	if strings.Contains(resp.Header.Get("Content-Type"), "text/html") && !strings.HasSuffix(u, ".html") {
-		return File{}, fmt.Errorf("%s: %w (an HTML page answered)", u, errNotFound)
+		return File{}, fmt.Errorf("%w (an HTML page answered)", errNotFound)
 	}
 	return File{Found: true, Body: string(b)}, nil
 }
@@ -544,7 +746,11 @@ func (c Crawler) get(ctx context.Context, u string) (*http.Response, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", c.UserAgent)
-	return c.Client.Do(req)
+	resp, err := c.Client.Do(req)
+	if err != nil {
+		return nil, sent{err}
+	}
+	return resp, nil
 }
 
 // assetExtensions are the file types a site links to that are not pages. A

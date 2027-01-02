@@ -57,11 +57,11 @@ applied and verified
 
 | Area | Checks |
 |---|---|
-| Pages | title and description (missing, length, duplicates), one `<h1>`, `lang`, canonical, Open Graph card, image `alt`, thin content, titles that do not name the brand (`brand:`), a page's target query missing from title, h1 or description (`queries:`) |
-| Indexing | noindex by meta or `X-Robots-Tag`, noindex pages in the sitemap, broken internal links, orphan pages |
-| Sitemap and robots.txt | missing or invalid (`.xml.gz` too), URLs on another host or not canonical, URLs that 404 or redirect (a missing trailing slash), redirect chains of two or more hops, two files serving one path, canonical, hreflang and internal links that only reach their page through a redirect, a canonical pointing at a page that does not exist or does not answer 200, temporary 302/303/307 redirects, Googlebot or Bingbot blocked |
-| International | hreflang codes, self links, reciprocity, `x-default` |
-| Structured data | JSON-LD that parses; Organization, LocalBusiness, JobPosting and BreadcrumbList fields; expired jobs; the types each kind of page must carry; Organization without `sameAs`, home page without a WebSite block named for the brand; articles without a named author or ISO 8601 dates; an about page that names nobody |
+| Pages | title and description (missing, length, duplicates, two different ones in a page), one `<h1>`, `lang`, a viewport tag, canonical (one, in the `<head>`), Open Graph card and an absolute `og:image`, image `alt`, links with no text, thin content, pages only JavaScript draws, resources loaded over `http://`, titles that do not name the brand (`brand:`), a page's target query missing from title, h1 or description (`queries:`) |
+| Indexing | noindex by meta or `X-Robots-Tag`, noindex pages in the sitemap, indexable pages robots.txt keeps Googlebot or Bingbot off, pages that forbid snippets, broken internal links, orphan pages |
+| Sitemap and robots.txt | missing or invalid (`.xml.gz` too), `<lastmod>` dates Google cannot read, URLs on another host or not canonical, URLs that 404 or redirect (a missing trailing slash), redirect chains of two or more hops, two files serving one path, canonical, hreflang and internal links that only reach their page through a redirect, a canonical pointing at a page that does not exist or does not answer 200, temporary 302/303/307 redirects, Googlebot or Bingbot blocked, misspelt robots.txt directives |
+| International | hreflang codes, self links, reciprocity, `x-default`, an `<html lang>` in another language than the page's locale |
+| Structured data | JSON-LD that parses; Organization, LocalBusiness, JobPosting, BreadcrumbList, FAQPage and Product fields; expired jobs; the types each kind of page must carry; Organization without `sameAs`, home page without a WebSite block named for the brand; articles without a named author or ISO 8601 dates; an about page that names nobody |
 | Local | the business name and phones (NAP) in the JSON-LD match the config |
 | AI search | robots.txt against your policy for AI search, user and training crawlers; llms.txt present, well formed, linking real pages |
 
