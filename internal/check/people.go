@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/zoolcoder/findable/internal/config"
+	"github.com/zoolcoder/findable/internal/site"
 )
 
 // articleTypes are the schema.org Article subtypes a site is likely to use.
@@ -18,22 +19,22 @@ var aboutPaths = []string{"/about", "/about-us", "/team", "/our-team", "/company
 // article follows Google's Article guidelines: a named author and dates.
 // Search engines and AI answers weigh who wrote a page and when.
 func (c *run) article(path string, n node, ids idIndex) {
-	kind := articleKind(n)
+	kind := site.Quote(articleKind(n))
 	if !ids.named(n["author"]) {
-		c.add("schema.article.author", Warn, path, fmt.Sprintf("%q has no named author", kind),
+		c.add("schema.article.author", Warn, path, kind+" has no named author",
 			"Add author: {\"@type\":\"Person\",\"name\":\"...\",\"url\":\"...\"}, linking the author's own page or profile.")
 	}
 	if !n.has("datePublished") {
-		c.add("schema.article.dates", Warn, path, fmt.Sprintf("%q has no datePublished", kind),
+		c.add("schema.article.dates", Warn, path, kind+" has no datePublished",
 			"Add datePublished as an ISO 8601 date (2026-10-23 or 2026-10-23T09:00:00+02:00), and dateModified when the text changes.")
 	}
 	for _, k := range []string{"datePublished", "dateModified"} {
 		if v := n.str(k); v != "" && !isoDate(v) {
-			c.add("schema.article.dates", Warn, path, fmt.Sprintf("%q %s is not an ISO 8601 date: %q", kind, k, v), "Write it as 2026-10-23 or 2026-10-23T09:00:00+02:00.")
+			c.add("schema.article.dates", Warn, path, fmt.Sprintf("%s %s is not an ISO 8601 date: %s", kind, k, site.Quote(v)), "Write it as 2026-10-23 or 2026-10-23T09:00:00+02:00.")
 		}
 	}
 	if !n.has("dateModified") {
-		c.add("schema.article.dates", Info, path, fmt.Sprintf("%q has no dateModified", kind), "Add dateModified: readers and AI answers prefer a page that says when it was last checked.")
+		c.add("schema.article.dates", Info, path, kind+" has no dateModified", "Add dateModified: readers and AI answers prefer a page that says when it was last checked.")
 	}
 }
 

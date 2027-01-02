@@ -542,7 +542,7 @@ func TestRedirectFindings(t *testing.T) {
 			t.Errorf("%s: %+v", id, f)
 		}
 	}
-	if f := got["sitemap.url.redirect"]; !strings.Contains(f.Fix, "e.g. https://example.com/about/, not https://example.com/about (307)") {
+	if f := got["sitemap.url.redirect"]; !strings.Contains(f.Fix, `e.g. "https://example.com/about/", not "https://example.com/about" (307)`) {
 		t.Errorf("fix %q", f.Fix)
 	}
 	if !slices.Equal(got["links.redirect"].Pages, []string{"/", "/about"}) {
@@ -552,7 +552,7 @@ func TestRedirectFindings(t *testing.T) {
 		t.Error("no hreflang.redirect")
 	}
 	if f := got["redirect.chain"]; f.Severity != Warn || !slices.Equal(f.Pages, []string{"/old"}) ||
-		!strings.Contains(f.Fix, "Redirect each URL straight to its final one, e.g. https://example.com/old straight to https://example.com/; it now goes https://example.com/old (301), then https://example.com/mid (302), then https://example.com/ (200).") {
+		!strings.Contains(f.Fix, `Redirect each URL straight to its final one, e.g. "https://example.com/old" straight to "https://example.com/"; it now goes "https://example.com/old" (301), then "https://example.com/mid" (302), then "https://example.com/" (200).`) {
 		t.Errorf("redirect.chain %+v", f)
 	}
 
@@ -745,6 +745,99 @@ func TestPageControlledTextIsQuoted(t *testing.T) {
 	}
 }
 
+// TestSiteValuesAreCut puts a value far longer than any message into each
+// place a finding repeats what the site wrote, and checks that the finding
+// quotes the start of it and no more.
+func TestSiteValuesAreCut(t *testing.T) {
+	long := strings.Repeat("z", 5000)
+	page := func(s *site.Site, path string) *site.Page {
+		for i := range s.Pages {
+			if s.Pages[i].Path == path {
+				return &s.Pages[i]
+			}
+		}
+		t.Fatalf("no page %s", path)
+		return nil
+	}
+	block := func(json string) func(*site.Site) {
+		return func(s *site.Site) { p := page(s, "/about"); p.JSONLD = append(p.JSONLD, []byte(json)) }
+	}
+	business := func(t *config.Target) { t.Business = &config.Business{Name: "Example", Phones: []string{"+44 1 2"}} }
+	cases := []struct {
+		check  string
+		edit   func(*site.Site)
+		target func(*config.Target)
+	}{
+		{check: "meta.canonical.host", edit: func(s *site.Site) { page(s, "/about").Canonical = "https://" + long + ".example/about" }},
+		{check: "meta.lang.mismatch", edit: func(s *site.Site) { page(s, "/about").Lang = long }, target: enRo},
+		{check: "content.mixed", edit: func(s *site.Site) { page(s, "/about").Insecure = []string{"http://" + long} }},
+		{check: "links.text.missing", edit: func(s *site.Site) { page(s, "/about").LinksNoText = []string{"/" + long} }},
+		{check: "links.broken", edit: func(s *site.Site) { p := page(s, "/about"); p.Links = append(p.Links, "/"+long) }},
+		{check: "content.unrendered", edit: func(s *site.Site) { p := page(s, "/about"); p.EmptyRoot, p.Words = long, 0 }},
+		{check: "crawl.shadowed", edit: func(s *site.Site) { s.Shadowed = map[string]string{"/about": "/" + long + "/"} }},
+		{check: "sitemap.lastmod", edit: func(s *site.Site) {
+			s.Sitemap.BadDates = []site.SitemapDate{{Loc: sitetest.Base + "/" + long, Value: long}}
+		}},
+		{check: "hreflang.invalid", edit: func(s *site.Site) { page(s, "/about").Hreflang[long] = "/about/" }, target: enRo},
+		{check: "schema.organization.sameas", edit: block(`{"@type":["` + long + `","Organization"],"name":"Example","url":"/","logo":"/l.png"}`)},
+		{check: "schema.organization.fields", edit: block(`{"@type":["` + long + `","Organization"],"sameAs":["https://github.com/example"]}`)},
+		{check: "schema.article.dates", edit: block(`{"@type":"Article","author":{"@type":"Person","name":"A"},"datePublished":"` + long + `"}`)},
+		{check: "schema.product.fields", edit: block(`{"@type":"Product","name":"` + long + `"}`)},
+		{check: "schema.faq.items", edit: block(`{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"` + long + `"}]}`)},
+		{check: "local.nap.mismatch", edit: block(`{"@type":"Organization","name":"` + long + `","telephone":"+44 1 2"}`), target: business},
+		{check: "local.nap.mismatch", edit: block(`{"@type":"Organization","name":"Example","telephone":"` + long + `9"}`), target: business},
+		{check: "sitemap.url.redirect", edit: func(s *site.Site) {
+			s.Live = true
+			p := page(s, "/about")
+			p.URL, p.Redirects = sitetest.Base+"/about/?"+long, []int{301}
+			s.Sitemap.URLs = append(s.Sitemap.URLs, sitetest.Base+"/about?"+long)
+		}},
+		{check: "redirect.chain", edit: func(s *site.Site) {
+			s.Live = true
+			s.Hops = map[string][]site.Hop{"/old": {{URL: sitetest.Base + "/old?" + long, Code: 301}, {URL: sitetest.Base + "/mid?" + long, Code: 301}, {URL: sitetest.Base + "/?" + long, Code: 200}}}
+		}},
+		{check: "meta.canonical.redirect", edit: func(s *site.Site) {
+			s.Live = true
+			p := page(s, "/about")
+			p.URL, p.Canonical = sitetest.Base+"/about/?"+long, sitetest.Base+"/about?"+long
+		}},
+		{check: "hreflang.redirect", edit: func(s *site.Site) {
+			s.Live = true
+			p := page(s, "/about")
+			p.URL, p.Redirects = sitetest.Base+"/about/?"+long, []int{301}
+			p.Hreflang = map[string]string{"en": sitetest.Base + "/about?" + long}
+		}},
+		{check: "links.redirect", edit: func(s *site.Site) {
+			s.Live = true
+			p := page(s, "/about")
+			p.URL, p.Redirects = sitetest.Base+"/about/?"+long, []int{301}
+			home := page(s, "/")
+			home.URL, home.Links = sitetest.Base+"/", append(home.Links, "/about?"+long)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.check, func(t *testing.T) {
+			s := load(t, nil)
+			tc.edit(&s)
+			tg := target()
+			if tc.target != nil {
+				tc.target(&tg)
+			}
+			quoted := false
+			for _, f := range Run(s, tg) {
+				text := f.Message + " " + f.Fix
+				if strings.Contains(text, long[:300]) {
+					t.Errorf("%s repeats %d bytes of a value the site wrote", f.Check, len(text))
+				}
+				quoted = quoted || f.Check == tc.check && strings.Contains(text, `zzz…"`)
+			}
+			if !quoted {
+				t.Errorf("no %s finding quotes the start of the value", tc.check)
+			}
+		})
+	}
+}
+
 // TestSameLanguage covers the languages that go by two codes: a /no/ page
 // written in lang="nb" is not in the wrong language.
 func TestSameLanguage(t *testing.T) {
@@ -818,7 +911,7 @@ func TestShadowedPageIsReported(t *testing.T) {
 			found = &f
 		}
 	}
-	if found == nil || found.Severity != Warn || !slices.Equal(found.Pages, []string{"/about"}) || !strings.Contains(found.Message, "/about/ was not checked") {
+	if found == nil || found.Severity != Warn || !slices.Equal(found.Pages, []string{"/about"}) || !strings.Contains(found.Message, `"/about/" was not checked`) {
 		t.Errorf("want crawl.shadowed on /about naming /about/, got %+v", found)
 	}
 }

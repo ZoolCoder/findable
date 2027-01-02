@@ -333,7 +333,7 @@ func TestCrawlRecordsRedirectChains(t *testing.T) {
 	if !slices.Equal(s.Hops["/old"], want) || len(s.Hops) != 1 {
 		t.Errorf("hops %+v", s.Hops)
 	}
-	if s.Failed["/old"] != "redirects to /new" || s.Failed["/canon"] != "answers 404" {
+	if s.Failed["/old"] != `redirects to "/new"` || s.Failed["/canon"] != "answers 404" {
 		t.Errorf("failed %v", s.Failed)
 	}
 	if p, ok := s.Page("/new"); !ok || len(p.Redirects) != 0 {
@@ -378,6 +378,56 @@ func TestCleanPath(t *testing.T) {
 		if got := CleanPath(in); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}
+	}
+}
+
+// TestCrawlCutsWhatTheSiteWrote serves a Location, a Content-Type, a sitemap
+// address and a path far longer than any message. Each reason the crawl
+// gives quotes the start of the value and no more.
+func TestCrawlCutsWhatTheSiteWrote(t *testing.T) {
+	long := strings.Repeat("z", 5000)
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = w.Write([]byte("Sitemap: " + srv.URL + "/sitemap.xml\nSitemap: " + srv.URL + "/down.xml?" + long + "\nSitemap: " + srv.URL + "/page.xml\n"))
+		case "/sitemap.xml":
+			_, _ = w.Write([]byte(`<urlset><url><loc>` + srv.URL + `/away</loc></url><url><loc>` + srv.URL + `/feed</loc></url><url><loc>` + srv.URL + `/old</loc></url></urlset>`))
+		case "/down.xml":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "/page.xml":
+			_, _ = w.Write([]byte("<" + long + "/>"))
+		case "/", "/" + long:
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte(sitetest.Page("/", "Home", "A page")))
+		case "/away":
+			http.Redirect(w, r, "https://other.example/"+long, http.StatusMovedPermanently)
+		case "/feed":
+			w.Header().Set("Content-Type", "text/"+long)
+			_, _ = w.Write([]byte("feed"))
+		case "/old":
+			http.Redirect(w, r, "/"+long, http.StatusMovedPermanently)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	base, _ := url.Parse(srv.URL)
+	s, err := Crawler{Client: srv.Client()}.Crawl(context.Background(), base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reasons := map[string]string{"the sitemap": s.Sitemap.Err}
+	for _, path := range []string{"/away", "/feed", "/old"} {
+		reasons[path] = s.Failed[path]
+	}
+	for what, why := range reasons {
+		if strings.Contains(why, long[:300]) || !strings.Contains(why, `zzz…"`) {
+			t.Errorf("%s: the reason is %d bytes and does not quote the start of the value: %.300q", what, len(why), why)
+		}
+	}
+	if n := strings.Count(s.Sitemap.Err, `zzz…"`); n != 2 {
+		t.Errorf("the sitemap error cuts %d values, want the address of one sitemap and the root element of another: %.600q", n, s.Sitemap.Err)
 	}
 }
 
@@ -438,7 +488,7 @@ func TestCrawlStaysOnTheHost(t *testing.T) {
 	if offHost != 0 {
 		t.Errorf("%d requests reached the other host", offHost)
 	}
-	for path, want := range map[string]string{"/gone": "answers 404", "/away": "redirects (301)", "/old": "redirects to /new"} {
+	for path, want := range map[string]string{"/gone": "answers 404", "/away": "redirects (301)", "/old": `redirects to "/new"`} {
 		if !strings.Contains(s.Failed[path], want) {
 			t.Errorf("%s: %q, want %q", path, s.Failed[path], want)
 		}
@@ -1355,7 +1405,7 @@ func TestCrawlRequestsLinksAsWritten(t *testing.T) {
 	for _, p := range got.Pages {
 		paths = append(paths, p.Path)
 	}
-	if want := []string{"/", "/about", "/blog", "/legal", "/moved"}; !slices.Equal(paths, want) || len(got.Failed) != 1 || got.Failed["/old"] != "redirects to /moved" {
+	if want := []string{"/", "/about", "/blog", "/legal", "/moved"}; !slices.Equal(paths, want) || len(got.Failed) != 1 || got.Failed["/old"] != `redirects to "/moved"` {
 		t.Errorf("pages %q failed %v, want %q and only /old failed", paths, got.Failed, want)
 	}
 }

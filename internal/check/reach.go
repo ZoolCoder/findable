@@ -28,7 +28,7 @@ func (c *run) redirects() {
 		}
 		if !samePage(u, p.URL) {
 			c.add("sitemap.url.redirect", Error, p.Path, "the sitemap lists URLs that redirect",
-				fmt.Sprintf("List each page at the URL it answers 200 at, e.g. %s, not %s%s.", p.URL, u, codes(p.Redirects)))
+				fmt.Sprintf("List each page at the URL it answers 200 at, e.g. %s, not %s%s.", site.Quote(p.URL), site.Quote(u), codes(p.Redirects)))
 		}
 		if slices.ContainsFunc(p.Redirects, temporary) {
 			c.add("redirect.temporary", Warn, p.Path, "a permanent move answers with a temporary redirect (302, 303 or 307)",
@@ -41,7 +41,7 @@ func (c *run) redirects() {
 			continue // one redirect: the checks above and below name it
 		}
 		c.add("redirect.chain", Warn, from, "a URL redirects more than once",
-			fmt.Sprintf("Redirect each URL straight to its final one, e.g. %s straight to %s; it now goes %s. Each hop costs crawl budget and a share of the ranking signals.", chain[0].URL, chain[len(chain)-1].URL, describe(chain)))
+			fmt.Sprintf("Redirect each URL straight to its final one, e.g. %s straight to %s; it now goes %s. Each hop costs crawl budget and a share of the ranking signals.", site.Quote(chain[0].URL), site.Quote(chain[len(chain)-1].URL), describe(chain)))
 	}
 	for _, p := range c.indexable {
 		if p.URL == "" {
@@ -51,20 +51,20 @@ func (c *run) redirects() {
 			// A canonical on another scheme or host is meta.canonical.host already.
 			if canon := absURL(p.URL, p.Canonical); !samePage(canon, p.URL) && c.onBase(canon) {
 				c.add("meta.canonical.redirect", Error, p.Path, "the canonical is not the URL the page answers at",
-					fmt.Sprintf("Name the URL each page answers at as its canonical, e.g. %s, not %s; or serve the page at the canonical without a redirect.", p.URL, canon))
+					fmt.Sprintf("Name the URL each page answers at as its canonical, e.g. %s, not %s; or serve the page at the canonical without a redirect.", site.Quote(p.URL), site.Quote(canon)))
 			}
 		}
 		for _, href := range sortedValues(p.Hreflang) {
 			if alt, to, ok := c.redirected(p, href); ok {
 				c.add("hreflang.redirect", Warn, p.Path, "hreflang alternates name URLs that redirect",
-					fmt.Sprintf("Name each alternate at the URL it answers at, e.g. %s, not %s.", to, alt))
+					fmt.Sprintf("Name each alternate at the URL it answers at, e.g. %s, not %s.", site.Quote(to), site.Quote(alt)))
 				break
 			}
 		}
 		for _, href := range p.Links {
 			if from, to, ok := c.redirected(p, href); ok {
 				c.add("links.redirect", Info, p.Path, "internal links point at URLs that redirect",
-					fmt.Sprintf("Link the final URL, e.g. %s, not %s.", to, from))
+					fmt.Sprintf("Link the final URL, e.g. %s, not %s.", site.Quote(to), site.Quote(from)))
 				break
 			}
 		}
@@ -106,7 +106,7 @@ func (c *run) canonicalTargets() {
 func describe(chain []site.Hop) string {
 	parts := make([]string, len(chain))
 	for i, h := range chain {
-		parts[i] = fmt.Sprintf("%s (%d)", h.URL, h.Code)
+		parts[i] = fmt.Sprintf("%s (%d)", site.Quote(h.URL), h.Code)
 	}
 	return strings.Join(parts, ", then ")
 }

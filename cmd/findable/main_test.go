@@ -96,7 +96,7 @@ func TestAudit(t *testing.T) {
 	_ = os.WriteFile(page, []byte(strings.Replace(string(b), "</main>", `<a href="/nope">x</a></main>`, 1)), 0o600)
 
 	out, err := run(t, "", "audit", "-config", cfg)
-	if err != nil || !strings.Contains(out, "error links.broken  links to /nope") || !strings.Contains(out, "fix: ") {
+	if err != nil || !strings.Contains(out, `error links.broken  links to "/nope"`) || !strings.Contains(out, "fix: ") {
 		t.Fatalf("audit: %v\n%s", err, out)
 	}
 	if _, err := run(t, "", "audit", "-config", cfg, "-exit-code"); !errors.Is(err, errFindings) {

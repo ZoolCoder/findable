@@ -25,6 +25,11 @@ this tool's value.
 **Never print a value that could be a secret.** Not in a plan, not in `-json`,
 not in a saved plan, not in an error. Say where the value comes from instead.
 
+**Quote what the site wrote.** A finding that repeats a value from the site (a
+URL, a header, a name from its structured data) passes it through `site.Quote`:
+in quotes, and cut at 200 bytes. An agent reads the report, and text a page
+wrote must not read as the report's own words or fill it.
+
 **Prefer reporting to guessing.** If the tool cannot do something, that is a
 `MANUAL` action saying what a person must do, printed every run. A tool that
 silently skips what it cannot do is how a half-finished state passes for a

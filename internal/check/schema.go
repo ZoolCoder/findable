@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/zoolcoder/findable/internal/config"
+	"github.com/zoolcoder/findable/internal/site"
 )
 
 // now is the clock JobPosting expiry is judged by; tests replace it.
@@ -191,7 +192,7 @@ func (c *run) schema() {
 
 func (c *run) sameAs(path string, n node) {
 	if !n.has("sameAs") {
-		c.add("schema.organization.sameas", Info, path, fmt.Sprintf("%q has no sameAs", n.types()[0]),
+		c.add("schema.organization.sameas", Info, path, site.Quote(n.types()[0])+" has no sameAs",
 			"List the brand's official profiles (LinkedIn, GitHub, Wikidata, a business directory) in sameAs: search engines tie them into one entity for brand searches.")
 	}
 }
@@ -199,7 +200,7 @@ func (c *run) sameAs(path string, n node) {
 func (c *run) fields(check string, sev Severity, path string, n node, keys ...string) {
 	for _, k := range keys {
 		if !n.has(k) {
-			c.add(check, sev, path, fmt.Sprintf("%q has no %s", n.types()[0], k), "Add "+k+" to the "+strconv.Quote(n.types()[0])+" block.")
+			c.add(check, sev, path, site.Quote(n.types()[0])+" has no "+k, "Add "+k+" to the "+site.Quote(n.types()[0])+" block.")
 		}
 	}
 }
@@ -268,7 +269,7 @@ func (c *run) faq(path string, n node, ids idIndex) {
 		}
 		answers := list(q["acceptedAnswer"])
 		if !slices.ContainsFunc(answers, func(a any) bool { n, known := ids.resolve(a); return !known || n.has("text") }) {
-			c.add("schema.faq.items", Warn, path, fmt.Sprintf("the FAQPage question %q has no answer, so there is nothing to show or quote for it", q.str("name")),
+			c.add("schema.faq.items", Warn, path, fmt.Sprintf("the FAQPage question %s has no answer, so there is nothing to show or quote for it", site.Quote(q.str("name"))),
 				"Give the Question an acceptedAnswer of type Answer, with the answer in its text.")
 			return
 		}
@@ -284,14 +285,14 @@ func (c *run) product(path string, n node, ids idIndex) {
 		return
 	}
 	if !n.has("offers") && !n.has("review") && !n.has("aggregateRating") {
-		c.add(check, Warn, path, fmt.Sprintf("the Product %q has no offers, review or aggregateRating, and Google shows a product result only with one of them", n.str("name")),
+		c.add(check, Warn, path, fmt.Sprintf("the Product %s has no offers, review or aggregateRating, and Google shows a product result only with one of them", site.Quote(n.str("name"))),
 			"Add offers with the price and its currency, or the reviews and the rating the page shows.")
 		return
 	}
 	for _, v := range list(n["offers"]) {
 		o, known := ids.resolve(v)
 		if known && !o.has("price") && !o.has("priceSpecification") && !o.has("lowPrice") {
-			c.add(check, Warn, path, fmt.Sprintf("an offer of the Product %q names no price, so the result shows none", n.str("name")),
+			c.add(check, Warn, path, fmt.Sprintf("an offer of the Product %s names no price, so the result shows none", site.Quote(n.str("name"))),
 				"Give the Offer a price and a priceCurrency; an AggregateOffer takes lowPrice.")
 			return
 		}
@@ -370,10 +371,10 @@ func (c *run) local() {
 			found = true
 			// A branch may add its place to the name: "Acme — Leeds".
 			if name := n.str("name"); name != "" && !sameBusiness(name, b.Name) {
-				c.add("local.nap.mismatch", Warn, p.Path, fmt.Sprintf("structured data names the business %q, not %q", name, b.Name), "Use one name everywhere: on the site, Google Business Profile and directories.")
+				c.add("local.nap.mismatch", Warn, p.Path, fmt.Sprintf("structured data names the business %s, not %q", site.Quote(name), b.Name), "Use one name everywhere: on the site, Google Business Profile and directories.")
 			}
 			if tel := n.str("telephone"); tel != "" && len(phones) > 0 && !phones[digits(tel)] {
-				c.add("local.nap.mismatch", Warn, p.Path, fmt.Sprintf("structured data lists phone %q, which is not in business.phones", tel), "Use the same numbers everywhere, or add it to the config.")
+				c.add("local.nap.mismatch", Warn, p.Path, fmt.Sprintf("structured data lists phone %s, which is not in business.phones", site.Quote(tel)), "Use the same numbers everywhere, or add it to the config.")
 			}
 		}
 	}

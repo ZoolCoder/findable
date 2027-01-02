@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -207,6 +208,24 @@ func hollow(n *html.Node) bool {
 		}
 	}
 	return true
+}
+
+// maxQuoted is how much of a value the site wrote a message repeats.
+const maxQuoted = 200
+
+// Quote writes a value the site wrote as a message may repeat it: in quotes,
+// so it does not read as the message's own words, and cut at maxQuoted bytes,
+// so one value cannot fill the report.
+func Quote(s string) string {
+	return strconv.Quote(short(s))
+}
+
+// short cuts s at maxQuoted bytes and marks the cut.
+func short(s string) string {
+	if len(s) > maxQuoted {
+		return clip(s, maxQuoted) + "…"
+	}
+	return s
 }
 
 // clip cuts s to at most limit bytes, at the end of a character. Bytes that

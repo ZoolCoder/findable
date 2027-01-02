@@ -167,14 +167,14 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 		if err != nil {
 			missing := errors.Is(err, errNotFound) || errors.Is(err, fs.ErrNotExist)
 			if !optional || !missing || !slices.Contains(roots, loc) {
-				errs = append(errs, fmt.Errorf("%q: %w", loc, err))
+				errs = append(errs, fmt.Errorf("%s: %s", Quote(loc), cause(err)))
 			}
 			continue
 		}
 		sm.Found = true
 		urls, children, badDates, err := parseSitemap(b)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%q: %w", loc, err))
+			errs = append(errs, fmt.Errorf("%s: %w", Quote(loc), err))
 			continue
 		}
 		sm.BadDates = append(sm.BadDates, badDates[:min(len(badDates), maxSitemapURLs-len(sm.BadDates))]...)
@@ -249,7 +249,7 @@ func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, er
 	fail := func(err error) ([]string, []string, []SitemapDate, error) {
 		// A syntax error repeats the sitemap's own text.
 		if syntax := (*xml.SyntaxError)(nil); errors.As(err, &syntax) {
-			err = fmt.Errorf("%q", err.Error())
+			err = errors.New(Quote(err.Error()))
 		}
 		return nil, nil, nil, err
 	}
@@ -260,7 +260,7 @@ func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, er
 	switch root.Name.Local {
 	case "urlset", "sitemapindex":
 	default:
-		return nil, nil, nil, fmt.Errorf("root element is <%s>, not <urlset> or <sitemapindex>", root.Name.Local)
+		return nil, nil, nil, fmt.Errorf("root element is %s, not <urlset> or <sitemapindex>", Quote("<"+root.Name.Local+">"))
 	}
 	for len(urls) <= maxSitemapURLs && len(children) <= maxSitemapURLs {
 		tok, err := dec.Token()
@@ -567,16 +567,16 @@ type fetched struct {
 func (c Crawler) page(ctx context.Context, f fetch, rules AgentRules) fetched {
 	resp, err := c.get(ctx, f.url)
 	if err != nil {
-		return fetched{why: "did not answer: " + err.Error()}
+		return fetched{why: "did not answer: " + cause(err)}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	r := fetched{hops: hops(resp)}
 	if loc := resp.Header.Get("Location"); resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		if next, err := resp.Request.URL.Parse(loc); err == nil && sameHost(next.Host, resp.Request.URL.Host) && !rules.Allowed(requestPath(next)) {
-			r.why, r.disallowed = fmt.Sprintf("redirects (%d) to %s, which robots.txt disallows", resp.StatusCode, loc), true
+			r.why, r.disallowed = fmt.Sprintf("redirects (%d) to %s, which robots.txt disallows", resp.StatusCode, Quote(loc)), true
 			return r
 		}
-		r.why = fmt.Sprintf("redirects (%d) to %s, off the site or past %d hops", resp.StatusCode, loc, maxRedirects)
+		r.why = fmt.Sprintf("redirects (%d) to %s, off the site or past %d hops", resp.StatusCode, Quote(loc), maxRedirects)
 		return r
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -584,14 +584,14 @@ func (c Crawler) page(ctx context.Context, f fetch, rules AgentRules) fetched {
 		return r
 	}
 	if got := CleanPath(resp.Request.URL.Path); got != f.path {
-		r.final, r.finalURL, r.finalRaw, r.why = got, resp.Request.URL, requestPath(resp.Request.URL), "redirects to "+got
+		r.final, r.finalURL, r.finalRaw, r.why = got, resp.Request.URL, requestPath(resp.Request.URL), "redirects to "+Quote(got)
 		return r
 	}
 	if !strings.Contains(resp.Header.Get("Content-Type"), "html") {
 		// A document, a feed or a calendar file a page links to is not a
 		// page that failed. Without an extension, it was meant as a page.
 		r.file = path.Ext(f.path) != ""
-		r.why = "is not HTML (" + resp.Header.Get("Content-Type") + ")"
+		r.why = "is not HTML (" + Quote(resp.Header.Get("Content-Type")) + ")"
 		return r
 	}
 	page, err := Parse(io.LimitReader(resp.Body, maxBody), f.path)
@@ -632,6 +632,15 @@ func redirectCodes(chain []Hop) []int {
 }
 
 var errNotFound = errors.New("not found")
+
+// cause is why a request failed, cut, and without the address a client
+// error repeats: the message names the address already.
+func cause(err error) string {
+	if sent := (*url.Error)(nil); errors.As(err, &sent) {
+		err = sent.Err
+	}
+	return short(err.Error())
+}
 
 // text reads a text file of at most limit bytes. A 5xx or 429 answer is an
 // error, not a missing file: RFC 9309 treats an unreachable robots.txt as

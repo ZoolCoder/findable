@@ -6,6 +6,14 @@ here with what to edit.
 
 ## Unreleased
 
+- A finding quotes each value it repeats from the site and cuts it at 200
+  bytes: a canonical, a link, a redirect target, a `Location` or
+  `Content-Type` header, a sitemap address or root element, a `lang`, an
+  hreflang code, a structured-data type, name, date or phone number. One
+  5,000-byte URL used to put 25,000 bytes into a single `redirect.chain`
+  finding, and a value without quotes read as part of the message. Messages
+  that named a URL or path bare now show it in quotes, for example
+  `links to "/nope", which is not a page`.
 - `robots.typo` reports the first five misspelt keys of a `robots.txt` and
   then one finding with the number of the rest. A file that spelt one slip
   thousands of ways got a finding for each. The same key in another case is

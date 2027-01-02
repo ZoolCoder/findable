@@ -64,7 +64,7 @@ func (c *run) meta() {
 		if p.Lang == "" {
 			c.add("meta.lang.missing", Warn, p.Path, "<html> has no lang attribute", `Set <html lang="..."> to the page's language.`)
 		} else if len(c.t.Locales) > 1 && !sameLanguage(p.Lang, c.locale(p.Path)) {
-			c.add("meta.lang.mismatch", Warn, p.Path, fmt.Sprintf("<html lang=%q> on a page of the %s locale, so browsers offer to translate it and screen readers read it in the wrong voice", p.Lang, c.locale(p.Path)),
+			c.add("meta.lang.mismatch", Warn, p.Path, fmt.Sprintf("<html lang=%s> on a page of the %s locale, so browsers offer to translate it and screen readers read it in the wrong voice", site.Quote(p.Lang), c.locale(p.Path)),
 				"Set <html lang> for each locale when the page is built; a lang written once in the HTML template is the usual cause.")
 		}
 		if p.Viewport == "" {
@@ -79,11 +79,11 @@ func (c *run) meta() {
 			c.add("img.alt.missing", Warn, p.Path, "images have no alt attribute", `Describe each image in alt; use alt="" for decoration.`)
 		}
 		if n := len(p.Insecure); n > 0 && c.site.Base.Scheme == "https" {
-			c.add("content.mixed", Warn, p.Path, fmt.Sprintf("%d of the page's resources load over http://, the first %q: on an https page a browser blocks such a script, stylesheet or frame, and upgrades or drops an image", n, p.Insecure[0]),
+			c.add("content.mixed", Warn, p.Path, fmt.Sprintf("%d of the page's resources load over http://, the first %s: on an https page a browser blocks such a script, stylesheet or frame, and upgrades or drops an image", n, site.Quote(p.Insecure[0])),
 				"Load every script, stylesheet, frame, image and media file over https://.")
 		}
 		if n := len(p.LinksNoText); n > 0 {
-			c.add("links.text.missing", Warn, p.Path, fmt.Sprintf("no text, image alt or label on %d of the page's links, the first to %q: a search engine and a screen reader cannot tell where such a link leads", n, p.LinksNoText[0]),
+			c.add("links.text.missing", Warn, p.Path, fmt.Sprintf("no text, image alt or label on %d of the page's links, the first to %s: a search engine and a screen reader cannot tell where such a link leads", n, site.Quote(p.LinksNoText[0])),
 				"Give the link words, or an aria-label when it shows only an icon; give a linked image an alt that says where the link goes.")
 		}
 	}
@@ -137,7 +137,7 @@ func (c *run) canonical(p site.Page) {
 	}
 	// url.Parse lower-cases the scheme; a host reads the same in any case.
 	if !strings.EqualFold(u.Host, c.site.Base.Host) || u.Scheme != c.site.Base.Scheme {
-		c.add("meta.canonical.host", Error, p.Path, fmt.Sprintf("the canonical points at %s://%s, not %s", u.Scheme, u.Host, c.site.Base),
+		c.add("meta.canonical.host", Error, p.Path, fmt.Sprintf("the canonical points at %s, not %s", site.Quote(u.Scheme+"://"+u.Host), c.site.Base),
 			"Build with the public origin, so every canonical names it. A preview host must not be canonical.")
 	}
 }
@@ -193,7 +193,7 @@ func (c *run) links() {
 				inbound[lp] = true
 			}
 			if _, ok := c.site.Page(lp); !ok && !c.site.Live {
-				c.add("links.broken", Error, p.Path, "links to "+lp+", which is not a page", "Fix the link or build the page.")
+				c.add("links.broken", Error, p.Path, "links to "+site.Quote(lp)+", which is not a page", "Fix the link or build the page.")
 			}
 		}
 	}
@@ -229,7 +229,7 @@ func (c *run) sitemap() {
 	}
 	if n := len(sm.BadDates); n > 0 {
 		first := sm.BadDates[0]
-		c.add("sitemap.lastmod", Warn, "", fmt.Sprintf("the sitemap gives %d entries a <lastmod> that is not a W3C date, such as %q for %q; Google treats such a date as invalid", n, first.Value, first.Loc),
+		c.add("sitemap.lastmod", Warn, "", fmt.Sprintf("the sitemap gives %d entries a <lastmod> that is not a W3C date, such as %s for %s; Google treats such a date as invalid", n, site.Quote(first.Value), site.Quote(first.Loc)),
 			"Write the date as 2026-09-01, or with a time and its zone offset: 2026-09-01T12:00:00+00:00.")
 	}
 	listed := c.sitemapPaths()
@@ -280,7 +280,7 @@ func (c *run) crawl() {
 		c.add("crawl.failed", sev, p, "the page could not be read: it "+why, "Fix the URL, or the link that leads to it.")
 	}
 	for _, p := range slices.Sorted(maps.Keys(c.site.Shadowed)) {
-		c.add("crawl.shadowed", Warn, p, fmt.Sprintf("two files serve this path; %s was not checked", c.site.Shadowed[p]), "Keep one file per path: delete the other, or make it a redirect.")
+		c.add("crawl.shadowed", Warn, p, fmt.Sprintf("two files serve this path; %s was not checked", site.Quote(c.site.Shadowed[p])), "Keep one file per path: delete the other, or make it a redirect.")
 	}
 	if c.site.Truncated {
 		c.add("crawl.truncated", Info, "", fmt.Sprintf("the crawl stopped at max_pages (%d pages); the rest was not checked", len(c.site.Pages)), "Raise max_pages, or audit the built directory.")
@@ -359,7 +359,7 @@ func (c *run) hreflang() {
 		back := map[string]bool{}
 		for code, href := range p.Hreflang {
 			if code != "x-default" && !validLang(code) {
-				c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %q is not a language code", code), "Use an ISO 639-1 language, optionally with a script and a region: en, pt-br, zh-hant-tw.")
+				c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %s is not a language code", site.Quote(code)), "Use an ISO 639-1 language, optionally with a script and a region: en, pt-br, zh-hant-tw.")
 				continue
 			}
 			other, ok := c.site.Page(c.site.Resolve(p, href))
@@ -468,7 +468,7 @@ func (c *run) content() {
 	}
 	for _, p := range c.indexable {
 		if p.EmptyRoot != "" && p.Words < unrenderedWords {
-			c.add("content.unrendered", Warn, p.Path, fmt.Sprintf("<div id=%q> is empty in the HTML, so JavaScript draws the page: a crawler that does not run scripts, as most AI crawlers do not, reads a blank page", p.EmptyRoot),
+			c.add("content.unrendered", Warn, p.Path, fmt.Sprintf("<div id=%s> is empty in the HTML, so JavaScript draws the page: a crawler that does not run scripts, as most AI crawlers do not, reads a blank page", site.Quote(p.EmptyRoot)),
 				"Prerender or server-render the page, so its text is in the HTML the server sends: vite-ssg, Nuxt generate, Next.js static export, Astro.")
 			continue
 		}
