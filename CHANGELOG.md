@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- An interrupt ends a crawl while it passes over the pages `robots.txt`
+  disallows. With 20,000 wildcard rules and 5,000 such pages in the
+  sitemap, Ctrl-C was answered eleven seconds late.
 - A crawl reads `llms.txt` and `llms-full.txt` under the rules of
   `robots.txt`, as it reads the sitemaps and the pages. They were read
   first, so a redirect from `/llms.txt` to a path the rules keep findable

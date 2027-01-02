@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/zoolcoder/findable/internal/sitetest"
@@ -1568,6 +1569,51 @@ func TestCrawlObeysRobotsForLLMsTxt(t *testing.T) {
 	}
 	if s.LLMs.Found || !s.LLMsFull.Found {
 		t.Errorf("llms.txt found %v, llms-full.txt found %v; want only the one whose redirect is allowed", s.LLMs.Found, s.LLMsFull.Found)
+	}
+}
+
+// TestCrawlStopsSkippingWhenInterrupted: the pages robots.txt keeps findable
+// out of are passed over without a request, and that loop did not look at
+// the context. With many rules and a long sitemap it ran on for minutes
+// after an interrupt. The interrupt comes from a timer, as nothing the site
+// is asked for falls inside that loop.
+func TestCrawlStopsSkippingWhenInterrupted(t *testing.T) {
+	var robots, sitemap strings.Builder
+	robots.WriteString("User-agent: *\n")
+	for i := range 20000 {
+		fmt.Fprintf(&robots, "Disallow: /*/no-%d/*\n", i)
+	}
+	robots.WriteString("Disallow: /p/\n")
+	sitemap.WriteString("<urlset>")
+	for i := range 5000 {
+		fmt.Fprintf(&sitemap, "<url><loc>%s/p/%d</loc></url>", sitetest.Base, i)
+	}
+	sitemap.WriteString("</urlset>")
+	ctx, interrupt := context.WithCancel(context.Background())
+	defer interrupt()
+	var interrupted time.Time
+	client := &http.Client{Transport: fakeSite(func(req *http.Request) (int, http.Header, string) {
+		switch req.URL.Path {
+		case "/robots.txt":
+			return 200, nil, robots.String()
+		case "/sitemap.xml":
+			time.AfterFunc(500*time.Millisecond, func() {
+				interrupted = time.Now()
+				interrupt()
+			})
+			return 200, nil, sitemap.String()
+		}
+		return 404, nil, ""
+	})}
+	_, err := Crawler{Client: client}.Crawl(ctx, fakeBase(t))
+	if err == nil {
+		return // the crawl was over before the interrupt came
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v, want the interrupt", err)
+	}
+	if took := time.Since(interrupted); took > 3*time.Second {
+		t.Errorf("the crawl ran on for %v after the interrupt", took)
 	}
 }
 

@@ -509,7 +509,9 @@ func (c Crawler) pages(ctx context.Context, s *Site, rules AgentRules, queue []f
 	attempts, budget := 0, c.Max*attemptsPerPage+len(queue)
 	for len(queue) > 0 && len(s.Pages) < c.Max && attempts < budget && ctx.Err() == nil {
 		var batch []fetch
-		for len(queue) > 0 && len(batch) < min(c.Workers, c.Max-len(s.Pages), budget-attempts) {
+		// Passing over a page robots.txt disallows costs no request, and a
+		// long robots.txt makes each one slow: an interrupt ends that too.
+		for len(queue) > 0 && len(batch) < min(c.Workers, c.Max-len(s.Pages), budget-attempts) && ctx.Err() == nil {
 			f := queue[0]
 			queue = queue[1:]
 			if rules.Allowed(cmp.Or(f.raw, f.path)) {
