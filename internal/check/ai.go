@@ -79,7 +79,7 @@ func (c *run) llms() {
 		if lp == "" || c.isFile(lp) {
 			continue
 		}
-		if _, ok := c.site.Page(lp); !ok {
+		if _, ok := c.page(lp); !ok {
 			c.add("ai.llms.link", Warn, lp, "llms.txt links a path with no page", "Regenerate llms.txt, or fix the link.")
 		}
 	}

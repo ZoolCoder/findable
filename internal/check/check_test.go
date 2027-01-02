@@ -745,6 +745,24 @@ func TestPageControlledTextIsQuoted(t *testing.T) {
 	}
 }
 
+// TestPageLookupAnswersAsTheSiteDoes: the run looks a page up in its own
+// index, and gives what the site gives for a path with a page, a path two
+// pages share (a crawl can read one page at two addresses) and a path with
+// none.
+func TestPageLookupAnswersAsTheSiteDoes(t *testing.T) {
+	s := load(t, nil)
+	s.Pages = append(s.Pages, site.Page{Path: "/about", Title: "the second page at /about"})
+	c := &run{site: s}
+	c.index()
+	for _, path := range []string{"/", "/about", "/nope", ""} {
+		want, wantOK := s.Page(path)
+		got, ok := c.page(path)
+		if ok != wantOK || got.Title != want.Title {
+			t.Errorf("%q: the run finds %q (%v), the site %q (%v)", path, got.Title, ok, want.Title, wantOK)
+		}
+	}
+}
+
 // TestSiteValuesAreCut puts a value far longer than any message into each
 // place a finding repeats what the site wrote, and checks that the finding
 // quotes the start of it and no more.

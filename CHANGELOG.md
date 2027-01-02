@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- The audit of a large site is linear in its links. Every link was looked up
+  by searching all pages, so 2,000 pages of 50 links took 2.5 seconds and
+  20,000 did not finish in four minutes; they now take 0.3 and 5 seconds.
 - A directory read places each page by its path at once. It used to search
   the pages read so far for every file, so 50,000 pages took 42 seconds
   before the first check ran; they now take 0.2.

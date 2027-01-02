@@ -173,7 +173,7 @@ func (c *run) indexing() {
 // list, and not a page: the read found it as one, or its extension says so.
 // A page wins, so that /blog/using-node.js is not taken for a script.
 func (c *run) isFile(lp string) bool {
-	if _, ok := c.site.Page(lp); ok {
+	if _, ok := c.page(lp); ok {
 		return false
 	}
 	return c.site.Files[lp] || site.LooksLikeFile(lp)
@@ -192,7 +192,7 @@ func (c *run) links() {
 			if lp != p.Path {
 				inbound[lp] = true
 			}
-			if _, ok := c.site.Page(lp); !ok && !c.site.Live {
+			if _, ok := c.page(lp); !ok && !c.site.Live {
 				c.add("links.broken", Error, p.Path, "links to "+site.Quote(lp)+", which is not a page", "Fix the link or build the page.")
 			}
 		}
@@ -243,7 +243,7 @@ func (c *run) sitemap() {
 		case c.isFile(lp):
 			// PDFs, images and video are valid sitemap entries; nothing to check.
 		default:
-			if p, ok := c.site.Page(lp); ok {
+			if p, ok := c.page(lp); ok {
 				if !c.canonicalSelf(p) {
 					c.add("sitemap.url.canonical", Warn, lp, "the sitemap lists a page whose canonical is another URL", "List the canonical URL instead.")
 				}
@@ -362,7 +362,7 @@ func (c *run) hreflang() {
 				c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %s is not a language code", site.Quote(code)), "Use an ISO 639-1 language, optionally with a script and a region: en, pt-br, zh-hant-tw.")
 				continue
 			}
-			other, ok := c.site.Page(c.site.Resolve(p, href))
+			other, ok := c.page(c.site.Resolve(p, href))
 			if !ok || other.Path == p.Path || code == "x-default" {
 				continue
 			}

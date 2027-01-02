@@ -66,6 +66,8 @@ type run struct {
 	t         config.Target
 	out       []Finding
 	indexable []site.Page
+	// byPath is where each path's page stands in site.Pages.
+	byPath map[string]int
 	// resolved caches alternates, by page path.
 	resolved map[string]map[string]string
 }
@@ -78,7 +80,26 @@ func (c *run) add(check string, sev Severity, page, msg, fix string) {
 	c.out = append(c.out, f)
 }
 
-func (c *run) index() { c.indexable = Indexable(c.site) }
+func (c *run) index() {
+	c.indexable = Indexable(c.site)
+	c.byPath = make(map[string]int, len(c.site.Pages))
+	for i, p := range c.site.Pages {
+		if _, seen := c.byPath[p.Path]; !seen {
+			c.byPath[p.Path] = i
+		}
+	}
+}
+
+// page is the page at a path. A link is looked up for every page that
+// carries it, so the run keeps an index instead of asking the site, which
+// searches its pages one by one.
+func (c *run) page(path string) (site.Page, bool) {
+	i, ok := c.byPath[path]
+	if !ok {
+		return site.Page{}, false
+	}
+	return c.site.Pages[i], true
+}
 
 // Indexable are the pages meant to rank: not noindex, and canonical to
 // themselves or naming no canonical.

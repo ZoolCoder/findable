@@ -90,7 +90,7 @@ func (c *run) canonicalTargets() {
 		if lp == "" || site.LooksLikeFile(lp) {
 			continue
 		}
-		if _, ok := c.site.Page(lp); ok {
+		if _, ok := c.page(lp); ok {
 			continue
 		}
 		if why, failed := c.site.Failed[lp]; failed {
@@ -118,7 +118,7 @@ func (c *run) redirected(p site.Page, href string) (from, to string, ok bool) {
 	if lp == "" || site.LooksLikeFile(lp) {
 		return "", "", false
 	}
-	target, found := c.site.Page(lp)
+	target, found := c.page(lp)
 	if !found || target.URL == "" {
 		return "", "", false
 	}
@@ -132,7 +132,7 @@ func (c *run) redirected(p site.Page, href string) (from, to string, ok bool) {
 
 // served is the crawled page a URL names, when the crawl read it.
 func (c *run) served(u string) (site.Page, bool) {
-	p, ok := c.site.Page(c.site.LocalPath("/", u))
+	p, ok := c.page(c.site.LocalPath("/", u))
 	return p, ok && p.URL != ""
 }
 
@@ -242,7 +242,7 @@ func names(text, brand string) bool {
 // where engines weigh them most: the title and the h1, then the description.
 func (c *run) queries() {
 	for _, q := range c.t.Queries {
-		p, ok := c.site.Page(site.CleanPath(q.Path))
+		p, ok := c.page(site.CleanPath(q.Path))
 		if !ok {
 			c.add("content.query.page", Warn, q.Path, fmt.Sprintf("no page was read at %s to answer %q", q.Path, q.Query),
 				"Build the page, or point the query at the page that answers it.")
