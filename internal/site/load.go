@@ -424,6 +424,9 @@ func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 
 	robots, err := c.read(ctx, s.URL("/robots.txt"), maxBody)
 	if err != nil && !errors.Is(err, errNotFound) {
+		if ctx.Err() != nil {
+			return Site{}, fmt.Errorf("crawl %s: %w", base, ctx.Err())
+		}
 		return Site{}, fmt.Errorf("reach %s: %s", s.URL("/robots.txt"), cause(err))
 	}
 	s.Robots = robots

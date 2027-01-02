@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- An interrupt while robots.txt is asked for ends the crawl as an interrupt.
+  It read as a site that could not be reached: `reach …/robots.txt: "context
+  canceled"`.
 - `links.broken` and `hreflang.invalid` count every path and code they do not
   name. Paths that share their first 200 bytes read the same in a finding and
   are one: 150 such dead links gave one finding and `50 more`, and now give

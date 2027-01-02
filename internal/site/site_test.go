@@ -1572,6 +1572,20 @@ func TestCrawlObeysRobotsForLLMsTxt(t *testing.T) {
 	}
 }
 
+// TestCrawlInterruptedAtRobotsTxt: an interrupt while robots.txt was asked
+// for came back as a site that could not be reached, its reason in quotes.
+func TestCrawlInterruptedAtRobotsTxt(t *testing.T) {
+	ctx, interrupt := context.WithCancel(context.Background())
+	client := &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
+		interrupt()
+		return nil, req.Context().Err()
+	})}
+	_, err := Crawler{Client: client}.Crawl(ctx, fakeBase(t))
+	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "reach ") {
+		t.Errorf("err %v, want the interrupt", err)
+	}
+}
+
 // TestCrawlStopsSkippingWhenInterrupted: the pages robots.txt keeps findable
 // out of are passed over without a request, and that loop did not look at
 // the context. With many rules and a long sitemap it ran on for minutes
