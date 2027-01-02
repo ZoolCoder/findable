@@ -1016,8 +1016,10 @@ func TestFixBoundsThePathOfAPage(t *testing.T) {
 	enRo(&tg)
 	fixes := map[string]string{}
 	for _, f := range Run(s, tg) {
-		if len(f.Fix) > 2*maxPagePath || !utf8.ValidString(f.Fix) {
-			t.Errorf("%s: a fix of %d bytes", f.Check, len(f.Fix))
+		for _, text := range []string{f.Message, f.Fix} {
+			if len(text) > 2*maxPagePath || !utf8.ValidString(text) {
+				t.Errorf("%s: a text of %d bytes", f.Check, len(text))
+			}
 		}
 		fixes[f.Check] = f.Fix
 	}
