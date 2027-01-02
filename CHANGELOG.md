@@ -6,6 +6,10 @@ here with what to edit.
 
 ## Unreleased
 
+- `links.broken` and `hreflang.invalid` count every path and code they do not
+  name. Paths that share their first 200 bytes read the same in a finding and
+  are one: 150 such dead links gave one finding and `50 more`, and now give
+  one and `149 more`.
 - The fix of `hreflang.reciprocal` quotes the two paths it names, and the
   fix of `meta.canonical.missing` cuts the URL it proposes at 1024 bytes.
   Both gave the page's path whole, which on a crawl is the site's to write.

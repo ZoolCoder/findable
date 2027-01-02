@@ -937,6 +937,39 @@ func TestPageFindingsAreBounded(t *testing.T) {
 	}
 }
 
+// TestPageFindingsCountWhatIsNotNamed: a finding names the first 200 bytes
+// of a path or a code, and those that share them are one finding. Each of
+// them took one of the hundred places all the same, so 150 dead links read
+// as one named and 50 more.
+func TestPageFindingsCountWhatIsNotNamed(t *testing.T) {
+	s := load(t, nil)
+	for i := range s.Pages {
+		if s.Pages[i].Path != "/about" {
+			continue
+		}
+		for n := range 150 {
+			s.Pages[i].Links = append(s.Pages[i].Links, fmt.Sprintf("/%s-%03d", strings.Repeat("gone", 60), n))
+			s.Pages[i].Hreflang[fmt.Sprintf("%s-%03d", strings.Repeat("tongue", 40), n)] = "/about"
+		}
+	}
+	tg := target()
+	enRo(&tg)
+	got := map[string][]string{}
+	for _, f := range Run(s, tg) {
+		if slices.Contains(f.Pages, "/about") {
+			got[f.Check] = append(got[f.Check], f.Message)
+		}
+	}
+	for check, rest := range map[string]string{
+		"links.broken":     "links to 149 more paths that are not pages",
+		"hreflang.invalid": "149 more hreflang codes are not a language code",
+	} {
+		if len(got[check]) != 2 || !slices.Contains(got[check], rest) {
+			t.Errorf("%s: %d findings on the page, want one that names and %q", check, len(got[check]), rest)
+		}
+	}
+}
+
 // TestFindingCutsALongPath: a sitemap, a link or llms.txt can name a path of
 // any length that no page was read for, and each went into the report whole.
 func TestFindingCutsALongPath(t *testing.T) {

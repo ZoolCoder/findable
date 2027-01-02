@@ -184,7 +184,9 @@ func (c *run) isFile(lp string) bool {
 func (c *run) links() {
 	inbound := map[string]bool{}
 	for _, p := range c.site.Pages {
-		var broken map[string]bool
+		// named holds the dead links as the findings word them: paths that
+		// share their first 200 bytes read the same, and are one finding.
+		var broken, named map[string]bool
 		for _, href := range p.Links {
 			lp := c.site.Resolve(p, href)
 			if lp == "" || c.isFile(lp) {
@@ -197,14 +199,15 @@ func (c *run) links() {
 				continue
 			}
 			if broken == nil {
-				broken = map[string]bool{}
+				broken, named = map[string]bool{}, map[string]bool{}
 			}
 			broken[lp] = true
-			if len(broken) <= maxPerPage {
-				c.add("links.broken", Error, p.Path, "links to "+site.Quote(lp)+", which is not a page", "Fix the link or build the page.")
+			if q := site.Quote(lp); len(named) < maxPerPage && !named[q] {
+				named[q] = true
+				c.add("links.broken", Error, p.Path, "links to "+q+", which is not a page", "Fix the link or build the page.")
 			}
 		}
-		if more := len(broken) - maxPerPage; more > 0 {
+		if more := len(broken) - len(named); more > 0 {
 			c.add("links.broken", Error, p.Path, fmt.Sprintf("links to %d more paths that are not pages", more), "Fix the links or build the pages.")
 		}
 	}
@@ -394,10 +397,14 @@ func (c *run) hreflang() {
 		}
 		const fix = "Use an ISO 639-1 language, optionally with a script and a region: en, pt-br, zh-hant-tw."
 		slices.Sort(invalid)
-		for _, code := range invalid[:min(len(invalid), maxPerPage)] {
-			c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %s is not a language code", site.Quote(code)), fix)
+		named := map[string]bool{}
+		for _, code := range invalid {
+			if q := site.Quote(code); len(named) < maxPerPage && !named[q] {
+				named[q] = true
+				c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("hreflang %s is not a language code", q), fix)
+			}
 		}
-		if more := len(invalid) - maxPerPage; more > 0 {
+		if more := len(invalid) - len(named); more > 0 {
 			c.add("hreflang.invalid", Error, p.Path, fmt.Sprintf("%d more hreflang codes are not a language code", more), fix)
 		}
 	}
