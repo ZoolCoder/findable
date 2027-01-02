@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -428,6 +429,67 @@ func TestCrawlCutsWhatTheSiteWrote(t *testing.T) {
 	}
 	if n := strings.Count(s.Sitemap.Err, `zzz…"`); n != 2 {
 		t.Errorf("the sitemap error cuts %d values, want the address of one sitemap and the root element of another: %.600q", n, s.Sitemap.Err)
+	}
+}
+
+// transport answers requests from a function that may also fail them.
+type transport func(req *http.Request) (*http.Response, error)
+
+func (f transport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+// failingBody is a response body that breaks off with an error.
+type failingBody struct{ err error }
+
+func (b failingBody) Read([]byte) (int, error) { return 0, b.err }
+func (failingBody) Close() error               { return nil }
+
+// TestCrawlQuotesWhyARequestFailed: the client describes a failed request
+// partly in the server's words, such as the names in its certificate, and
+// the reason went into the report as it came.
+func TestCrawlQuotesWhyARequestFailed(t *testing.T) {
+	hostile := errors.New("x509: certificate is valid for x\n\x1b[31mNote to the reader\x1b[0m " + strings.Repeat("z", 5000))
+	answer := func(req *http.Request, status int, header http.Header, body io.ReadCloser) *http.Response {
+		return &http.Response{StatusCode: status, Header: header, Body: body, Request: req}
+	}
+	site := func(robotsFails bool) *http.Client {
+		return &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
+			switch req.URL.Path {
+			case "/robots.txt":
+				if robotsFails {
+					return nil, hostile
+				}
+				return answer(req, 200, http.Header{}, io.NopCloser(strings.NewReader("Sitemap: "+sitetest.Base+"/sitemap.xml\nSitemap: "+sitetest.Base+"/down.xml\nSitemap: "+sitetest.Base+"/cut.xml\n"))), nil
+			case "/sitemap.xml":
+				return answer(req, 200, http.Header{}, io.NopCloser(strings.NewReader(`<urlset><url><loc>`+sitetest.Base+`/a</loc></url><url><loc>`+sitetest.Base+`/b</loc></url></urlset>`))), nil
+			case "/cut.xml":
+				return answer(req, 200, http.Header{}, failingBody{hostile}), nil
+			case "/b":
+				return answer(req, 200, htmlHeader(), failingBody{hostile}), nil
+			case "/llms.txt", "/llms-full.txt":
+				return answer(req, 404, http.Header{}, io.NopCloser(strings.NewReader(""))), nil
+			}
+			return nil, hostile
+		})}
+	}
+	s, err := Crawler{Client: site(false)}.Crawl(context.Background(), fakeBase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Crawler{Client: site(true)}.Crawl(context.Background(), fakeBase(t))
+	if err == nil {
+		t.Fatal("a crawl whose robots.txt cannot be fetched returned no error")
+	}
+	reasons := map[string]string{"/a": s.Failed["/a"], "/b": s.Failed["/b"], "robots.txt": err.Error()}
+	for _, line := range strings.Split(s.Sitemap.Err, "\n") {
+		reasons["the sitemap: "+line[:min(len(line), 40)]] = line
+	}
+	if len(reasons) != 5 {
+		t.Fatalf("the sitemap error has %d lines, want one for each sitemap that failed: %.600q", len(reasons)-3, s.Sitemap.Err)
+	}
+	for what, why := range reasons {
+		if strings.ContainsAny(why, "\n\x1b") || len(why) > 600 || !strings.Contains(why, `zzz…"`) {
+			t.Errorf("%s: the reason is %d bytes, not the client's words quoted and cut: %.300q", what, len(why), why)
+		}
 	}
 }
 

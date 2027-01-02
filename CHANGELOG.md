@@ -6,6 +6,12 @@ here with what to edit.
 
 ## Unreleased
 
+- The reason a request failed is quoted and cut like any other value from the
+  site. The client words it partly as the server chose, such as the names in
+  its certificate, and the reason went into `crawl.failed`,
+  `sitemap.url.status`, `sitemap.invalid` and the error of a crawl that could
+  not fetch `robots.txt` as it came, line breaks and escape characters
+  included. A reason now reads `did not answer: "tls: ..."`.
 - The audit of a large site is linear in its links. Every link was looked up
   by searching all pages, so 2,000 pages of 50 links took 2.5 seconds and
   20,000 did not finish in four minutes; they now take 0.3 and 5 seconds.

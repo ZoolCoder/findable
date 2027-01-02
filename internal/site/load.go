@@ -55,7 +55,7 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 		}
 		page, err := Parse(bytes.NewReader(b), CleanPath("/"+name))
 		if err != nil {
-			s.Failed[servedPath(name)] = "could not be parsed: " + err.Error()
+			s.Failed[servedPath(name)] = "could not be parsed: " + short(err.Error())
 			return nil
 		}
 		page.Served = servedPath(name)
@@ -376,13 +376,13 @@ func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 	c.Workers = cmpOr(c.Workers, 4)
 	s := Site{Base: base, Live: true, Failed: map[string]string{}, Hops: map[string][]Hop{}, Files: map[string]bool{}}
 
-	robots, err := c.text(ctx, s.URL("/robots.txt"), maxBody)
+	robots, err := c.read(ctx, s.URL("/robots.txt"), maxBody)
 	if err != nil && !errors.Is(err, errNotFound) {
-		return Site{}, fmt.Errorf("reach %s: %w", base, err)
+		return Site{}, fmt.Errorf("reach %s: %s", s.URL("/robots.txt"), cause(err))
 	}
 	s.Robots = robots
-	s.LLMs, _ = c.text(ctx, s.URL("/llms.txt"), maxBody)
-	s.LLMsFull, _ = c.text(ctx, s.URL("/llms-full.txt"), maxBody)
+	s.LLMs, _ = c.read(ctx, s.URL("/llms.txt"), maxBody)
+	s.LLMsFull, _ = c.read(ctx, s.URL("/llms-full.txt"), maxBody)
 	parsed := ParseRobots(robots.Body)
 	rules := parsed.For(robotsToken)
 	c.Client = sameHostClient(client, base, rules)
@@ -599,7 +599,7 @@ func (c Crawler) page(ctx context.Context, f fetch, rules AgentRules) fetched {
 	}
 	page, err := Parse(io.LimitReader(resp.Body, maxBody), f.path)
 	if err != nil {
-		r.why = "does not parse: " + err.Error()
+		r.why = "does not parse: " + cause(sent{err})
 		return r
 	}
 	page.Served = escapeControls(resp.Request.URL.Path)
@@ -636,28 +636,32 @@ func redirectCodes(chain []Hop) []int {
 
 var errNotFound = errors.New("not found")
 
-// cause is why a request failed, cut, and without the address a client
-// error repeats: the message names the address already.
+// sent is an error from the exchange with the site. The client words it
+// partly as the server chose: the names in a certificate, a status line.
+type sent struct{ error }
+
+func (e sent) Unwrap() error { return e.error }
+
+// cause is why a request failed, cut. What came from the exchange is quoted
+// as the site's own text, without the address a client error repeats: the
+// message names the address already.
 func cause(err error) string {
-	if sent := (*url.Error)(nil); errors.As(err, &sent) {
-		err = sent.Err
+	var theirs sent
+	if !errors.As(err, &theirs) {
+		return short(err.Error())
 	}
-	return short(err.Error())
+	err = theirs.error
+	if client := (*url.Error)(nil); errors.As(err, &client) {
+		err = client.Err
+	}
+	return Quote(err.Error())
 }
 
-// text reads a text file of at most limit bytes. A 5xx or 429 answer is an
+// read reads a text file of at most limit bytes. A 5xx or 429 answer is an
 // error, not a missing file: RFC 9309 treats an unreachable robots.txt as
 // disallowing everything, so the crawl must not go on as if there were none.
-func (c Crawler) text(ctx context.Context, u string, limit int64) (File, error) {
-	f, err := c.read(ctx, u, limit)
-	if err != nil {
-		err = fmt.Errorf("%s: %w", u, err)
-	}
-	return f, err
-}
-
-// read is text with an error that does not name u: a sitemap's address is
-// the site's own text, and the caller quotes it.
+// The error does not name u: a sitemap's address is the site's own text, and
+// the caller quotes it.
 func (c Crawler) read(ctx context.Context, u string, limit int64) (File, error) {
 	resp, err := c.get(ctx, u)
 	if err != nil {
@@ -672,7 +676,7 @@ func (c Crawler) read(ctx context.Context, u string, limit int64) (File, error) 
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return File{}, err
+		return File{}, sent{err}
 	}
 	if int64(len(b)) > limit {
 		return File{}, fmt.Errorf("larger than %d MB", limit>>20)
@@ -691,7 +695,11 @@ func (c Crawler) get(ctx context.Context, u string) (*http.Response, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", c.UserAgent)
-	return c.Client.Do(req)
+	resp, err := c.Client.Do(req)
+	if err != nil {
+		return nil, sent{err}
+	}
+	return resp, nil
 }
 
 // assetExtensions are the file types a site links to that are not pages. A
