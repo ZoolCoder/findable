@@ -416,7 +416,7 @@ const (
 // home page instead. Pages robots.txt keeps findable out of are skipped.
 func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 	client := c.Client
-	// robots.txt and the sitemaps are read before any rule exists.
+	// robots.txt is read before any rule exists.
 	c.Client = sameHostClient(client, base, AgentRules{})
 	c.Max = cmpOr(c.Max, 300)
 	c.Workers = cmpOr(c.Workers, 4)
@@ -427,11 +427,11 @@ func (c Crawler) Crawl(ctx context.Context, base *url.URL) (Site, error) {
 		return Site{}, fmt.Errorf("reach %s: %s", s.URL("/robots.txt"), cause(err))
 	}
 	s.Robots = robots
-	s.LLMs, _ = c.read(ctx, s.URL("/llms.txt"), maxBody)
-	s.LLMsFull, _ = c.read(ctx, s.URL("/llms-full.txt"), maxBody)
 	parsed := ParseRobots(robots.Body)
 	rules := parsed.For(robotsToken)
 	c.Client = sameHostClient(client, base, rules)
+	s.LLMs, _ = c.read(ctx, s.URL("/llms.txt"), maxBody)
+	s.LLMsFull, _ = c.read(ctx, s.URL("/llms-full.txt"), maxBody)
 	roots, optional := parsed.Sitemaps, false
 	if len(roots) == 0 {
 		roots, optional = []string{s.URL("/sitemap.xml")}, true

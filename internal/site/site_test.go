@@ -1538,6 +1538,39 @@ func fakeBase(t *testing.T) *url.URL {
 	return base
 }
 
+// TestCrawlObeysRobotsForLLMsTxt: llms.txt was read before the rules of
+// robots.txt were in force, so a redirect from it to a path they keep
+// findable out of was followed.
+func TestCrawlObeysRobotsForLLMsTxt(t *testing.T) {
+	var asked []string
+	client := &http.Client{Transport: fakeSite(func(req *http.Request) (int, http.Header, string) {
+		asked = append(asked, req.URL.Path)
+		switch req.URL.Path {
+		case "/robots.txt":
+			return 200, nil, "User-agent: *\nDisallow: /private/\n"
+		case "/llms.txt":
+			return 302, redirectTo("/private/llms.txt"), ""
+		case "/llms-full.txt":
+			return 302, redirectTo("/public/llms-full.txt"), ""
+		case "/public/llms-full.txt":
+			return 200, nil, "# Example, in full\n"
+		case "/":
+			return 200, htmlHeader(), "<html><head><title>Home</title></head><body><h1>Home</h1></body></html>"
+		}
+		return 404, nil, ""
+	})}
+	s, err := Crawler{Client: client}.Crawl(context.Background(), fakeBase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(asked, "/private/llms.txt") {
+		t.Errorf("the crawl asked for a path robots.txt disallows: %q", asked)
+	}
+	if s.LLMs.Found || !s.LLMsFull.Found {
+		t.Errorf("llms.txt found %v, llms-full.txt found %v; want only the one whose redirect is allowed", s.LLMs.Found, s.LLMsFull.Found)
+	}
+}
+
 // TestCrawlRequestsLinksAsWritten covers a server that answers /about.html
 // and /blog/ only: a crawl that asked for /about and /blog instead reported a
 // dead page and a redirect the site does not have.
