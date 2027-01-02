@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- The fix of `hreflang.reciprocal` quotes the two paths it names, and the
+  fix of `meta.canonical.missing` cuts the URL it proposes at 1024 bytes.
+  Both gave the page's path whole, which on a crawl is the site's to write.
 - An interrupt ends a crawl while it passes over the pages `robots.txt`
   disallows. With 20,000 wildcard rules and 5,000 such pages in the
   sitemap, Ctrl-C was answered eleven seconds late.

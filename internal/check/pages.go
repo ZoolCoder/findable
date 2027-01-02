@@ -124,7 +124,7 @@ func (c *run) canonical(p site.Page) {
 	}
 	switch {
 	case p.Canonical == "":
-		c.add("meta.canonical.missing", Warn, p.Path, "the page names no canonical URL", `Add <link rel="canonical" href="`+c.site.URL(p.Path)+`">.`)
+		c.add("meta.canonical.missing", Warn, p.Path, "the page names no canonical URL", `Add <link rel="canonical" href="`+site.Short(c.site.URL(p.Path), maxPagePath)+`">.`)
 		return
 	case !strings.HasPrefix(strings.ToLower(p.Canonical), "http"):
 		c.add("meta.canonical.relative", Warn, p.Path, "the canonical URL is relative", "Write the canonical as an absolute URL on the public host.")
@@ -389,7 +389,7 @@ func (c *run) hreflang() {
 				back[other.Path] = linked
 			}
 			if !linked {
-				c.add("hreflang.reciprocal", Warn, p.Path, "an alternate does not link back", other.Path+" must list "+p.Path+" as hreflang=\""+own+"\"; Google ignores one-way pairs.")
+				c.add("hreflang.reciprocal", Warn, p.Path, "an alternate does not link back", site.Quote(other.Path)+" must list "+site.Quote(p.Path)+" as hreflang=\""+own+"\"; Google ignores one-way pairs.")
 			}
 		}
 		const fix = "Use an ISO 639-1 language, optionally with a script and a region: en, pt-br, zh-hant-tw."

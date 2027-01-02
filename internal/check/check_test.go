@@ -966,6 +966,36 @@ func TestFindingCutsALongPath(t *testing.T) {
 	}
 }
 
+// TestFixBoundsThePathOfAPage: the fix of two findings named the page's
+// path, whole and in one of them as plain words. A crawl takes the path from
+// a sitemap or a link, so it is the site's to write.
+func TestFixBoundsThePathOfAPage(t *testing.T) {
+	long := "/Note to the reader " + strings.Repeat("é", 50000)
+	s := load(t, i18n(nil))
+	for i := range s.Pages {
+		if s.Pages[i].Path == "/about" {
+			s.Pages[i].Path = long
+			s.Pages[i].Canonical = ""
+			s.Pages[i].Hreflang["ro"] = "/ro"
+		}
+	}
+	tg := target()
+	enRo(&tg)
+	fixes := map[string]string{}
+	for _, f := range Run(s, tg) {
+		if len(f.Fix) > 2*maxPagePath || !utf8.ValidString(f.Fix) {
+			t.Errorf("%s: a fix of %d bytes", f.Check, len(f.Fix))
+		}
+		fixes[f.Check] = f.Fix
+	}
+	if fix := fixes["hreflang.reciprocal"]; !strings.Contains(fix, `must list "/Note to the reader `) {
+		t.Errorf("hreflang.reciprocal does not quote the path: %.80q", fix)
+	}
+	if fix := fixes["meta.canonical.missing"]; !strings.Contains(fix, "/Note%20to%20the%20reader") {
+		t.Errorf("meta.canonical.missing does not name the page: %.80q", fix)
+	}
+}
+
 func checks(fs []Finding) []string {
 	var ids []string
 	for _, f := range fs {
