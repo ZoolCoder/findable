@@ -693,6 +693,50 @@ func TestPageKeepsAHundredHeadings(t *testing.T) {
 	}
 }
 
+// TestSitemapErrorsAreBounded: only a syntax error was quoted and cut, and a
+// sitemap that declared an encoding of 40,000 characters got all of them back
+// in the finding.
+func TestSitemapErrorsAreBounded(t *testing.T) {
+	long := strings.Repeat("z", 40000)
+	for name, doc := range map[string]string{
+		"a syntax error":        "<urlset><" + long + "\x1b",
+		"an encoding":           `<?xml version="1.0" encoding="` + long + `"?><urlset/>`,
+		"a version":             `<?xml version="` + long + `"?><urlset/>`,
+		"a second encoding":     `<?xml version="1.0" encoding="latin1"?><?xml version="1.0" encoding="` + long + `"?><urlset/>`,
+		"a root element":        "<" + long + "/>",
+		"an entity":             "<urlset><url><loc>&" + long + ";</loc></url></urlset>",
+		"an unclosed element":   "<urlset><url><" + long + ">",
+		"a mismatched end":      "<urlset><url></" + long + "></urlset>",
+		"an attribute":          "<urlset " + long + "=1/>",
+		"nothing but a comment": "<!-- " + long + " -->",
+	} {
+		_, _, _, err := parseSitemap([]byte(doc))
+		if err == nil {
+			t.Errorf("%s: no error", name)
+			continue
+		}
+		if why := err.Error(); len(why) > 400 || strings.ContainsAny(why, "\n\x1b") {
+			t.Errorf("%s: the error is %d bytes: %.200q", name, len(why), why)
+		}
+	}
+
+	var index strings.Builder
+	index.WriteString("<sitemapindex>")
+	for i := range 30 {
+		fmt.Fprintf(&index, "<sitemap><loc>https://example.com/%d.xml</loc></sitemap>", i)
+	}
+	index.WriteString("</sitemapindex>")
+	sm := collectSitemap([]string{"https://example.com/sitemap.xml"}, false, func(loc string) ([]byte, error) {
+		if strings.HasSuffix(loc, "/sitemap.xml") {
+			return []byte(index.String()), nil
+		}
+		return []byte("<nope"), nil
+	})
+	if lines := strings.Split(sm.Err, "\n"); len(lines) != maxSitemapErrors+1 || lines[maxSitemapErrors] != "25 more sitemaps could not be read" {
+		t.Errorf("thirty sitemaps that do not parse gave %d lines: %.300q", len(lines), sm.Err)
+	}
+}
+
 // TestSitemapErrorQuotesItsAddress covers a robots.txt that names a sitemap
 // with terminal control characters in its address.
 func TestSitemapErrorQuotesItsAddress(t *testing.T) {

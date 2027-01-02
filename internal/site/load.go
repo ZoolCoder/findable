@@ -131,6 +131,9 @@ func dirSitemap(root *os.Root, base *url.URL, named []string) Sitemap {
 const (
 	maxSitemapFiles = 50
 	maxSitemapURLs  = 50000
+	// maxSitemapErrors is how many sitemaps that could not be read are
+	// named: an index may list fifty that all fail.
+	maxSitemapErrors = 5
 )
 
 // collectSitemap flattens the sitemaps at roots and their children. With
@@ -143,6 +146,14 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 		errs      []error
 		truncated bool
 	)
+	unnamed := 0
+	failed := func(err error) {
+		if len(errs) < maxSitemapErrors {
+			errs = append(errs, err)
+			return
+		}
+		unnamed++
+	}
 	var queue []string
 	queued := map[string]bool{}
 	// An index may name far more sitemaps than are read: past the number a
@@ -170,14 +181,14 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 		if err != nil {
 			missing := errors.Is(err, errNotFound) || errors.Is(err, fs.ErrNotExist)
 			if !optional || !missing || !slices.Contains(roots, loc) {
-				errs = append(errs, fmt.Errorf("%s: %s", Quote(loc), cause(err)))
+				failed(fmt.Errorf("%s: %s", Quote(loc), cause(err)))
 			}
 			continue
 		}
 		sm.Found = true
 		urls, children, badDates, err := parseSitemap(b)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", Quote(loc), err))
+			failed(fmt.Errorf("%s: %w", Quote(loc), err))
 			continue
 		}
 		sm.BadDates = append(sm.BadDates, badDates[:min(len(badDates), maxSitemapURLs-len(sm.BadDates))]...)
@@ -186,6 +197,9 @@ func collectSitemap(roots []string, optional bool, read func(string) ([]byte, er
 		}
 		sm.URLs = append(sm.URLs, urls...)
 		enqueue(children...)
+	}
+	if unnamed > 0 {
+		errs = append(errs, fmt.Errorf("%d more sitemaps could not be read", unnamed))
 	}
 	switch {
 	case truncated:
@@ -242,16 +256,29 @@ func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, er
 	// The decoder asks for a reader at every <?xml?> declaration it meets,
 	// and each conversion reads the rest of the file and can double it.
 	declared := false
+	// encoding is why the declared encoding was refused. The decoder reports
+	// it behind the label as the sitemap wrote it, at any length.
+	var encoding error
 	dec.CharsetReader = func(label string, in io.Reader) (io.Reader, error) {
 		if declared {
-			return nil, errors.New("the sitemap declares its encoding more than once")
+			encoding = errors.New("the sitemap declares its encoding more than once")
+			return nil, encoding
 		}
 		declared = true
-		return sitemapCharset(label, in)
+		r, err := sitemapCharset(label, in)
+		if err != nil {
+			encoding = fmt.Errorf("its encoding is %s: %w", Quote(label), err)
+		}
+		return r, err
 	}
 	fail := func(err error) ([]string, []string, []SitemapDate, error) {
-		// A syntax error repeats the sitemap's own text.
-		if syntax := (*xml.SyntaxError)(nil); errors.As(err, &syntax) {
+		switch {
+		case encoding != nil:
+			err = encoding
+		case errors.Is(err, io.EOF):
+			err = errors.New("it has no root element")
+		default:
+			// The decoder's errors repeat the sitemap's own text.
 			err = errors.New(Quote(err.Error()))
 		}
 		return nil, nil, nil, err

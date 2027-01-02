@@ -6,6 +6,12 @@ here with what to edit.
 
 ## Unreleased
 
+- Every reason a sitemap does not parse is cut at 200 bytes, not only a
+  syntax error: a sitemap that declared an encoding 40,000 characters long
+  got all of them back in `sitemap.invalid`. A refused encoding now reads
+  `its encoding is "Shift_JIS": a sitemap must be UTF-8`, and an empty file
+  `it has no root element`. `sitemap.invalid` names the first five sitemaps
+  that could not be read and counts the rest.
 - The reason a request failed is quoted and cut like any other value from the
   site. The client words it partly as the server chose, such as the names in
   its certificate, and the reason went into `crawl.failed`,
