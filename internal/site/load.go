@@ -134,6 +134,9 @@ const (
 	// maxSitemapErrors is how many sitemaps that could not be read are
 	// named: an index may list fifty that all fail.
 	maxSitemapErrors = 5
+	// maxSitemapDepth is how deep a sitemap's elements may nest. The
+	// protocol and its image, video and news extensions stay within five.
+	maxSitemapDepth = 16
 )
 
 // collectSitemap flattens the sitemaps at roots and their children. With
@@ -292,41 +295,57 @@ func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, er
 	default:
 		return nil, nil, nil, fmt.Errorf("root element is %s, not <urlset> or <sitemapindex>", Quote("<"+root.Name.Local+">"))
 	}
-	for len(urls) <= maxSitemapURLs && len(children) <= maxSitemapURLs {
+	// The depths are the root's 1, an entry's 2 and its <loc>'s 3. The
+	// decoder keeps every open element, so the tokens are counted here and
+	// nothing is handed to it to decode or skip as a whole.
+	var (
+		depth   = 1
+		into    *[]string // where the open entry goes
+		field   string    // the open <loc> or <lastmod> of that entry
+		text    strings.Builder
+		loc     string
+		lastmod *string
+	)
+	for depth > 0 && len(urls) <= maxSitemapURLs && len(children) <= maxSitemapURLs {
 		tok, err := dec.Token()
 		if err != nil {
 			return fail(err)
 		}
-		start, ok := tok.(xml.StartElement)
-		if _, end := tok.(xml.EndElement); end {
-			// The root's: every element inside it is read or skipped whole.
-			break
-		}
-		if !ok {
-			continue
-		}
-		into := &urls
-		switch start.Name.Local {
-		case "url":
-		case "sitemap":
-			into = &children
-		default:
-			if err := dec.Skip(); err != nil {
-				return fail(err)
+		switch tok := tok.(type) {
+		case xml.StartElement:
+			if depth++; depth > maxSitemapDepth {
+				return nil, nil, nil, fmt.Errorf("its elements are nested more than %d deep", maxSitemapDepth)
 			}
-			continue
-		}
-		var entry struct {
-			Loc     string  `xml:"loc"`
-			Lastmod *string `xml:"lastmod"`
-		}
-		if err := dec.DecodeElement(&entry, &start); err != nil {
-			return fail(err)
-		}
-		loc := strings.TrimSpace(entry.Loc)
-		*into = append(*into, loc)
-		if entry.Lastmod != nil && !w3cDatetime(strings.TrimSpace(*entry.Lastmod)) {
-			badDates = append(badDates, SitemapDate{Loc: loc, Value: strings.TrimSpace(*entry.Lastmod)})
+			switch name := tok.Name.Local; {
+			case depth == 2 && name == "url":
+				into, loc, lastmod = &urls, "", nil
+			case depth == 2 && name == "sitemap":
+				into, loc, lastmod = &children, "", nil
+			case depth == 3 && into != nil && (name == "loc" || name == "lastmod"):
+				field = name
+				text.Reset()
+			}
+		case xml.CharData:
+			if depth == 3 && field != "" {
+				text.Write(tok)
+			}
+		case xml.EndElement:
+			switch {
+			case depth == 3 && field == "loc":
+				loc = strings.TrimSpace(text.String())
+			case depth == 3 && field == "lastmod":
+				lastmod = new(strings.TrimSpace(text.String()))
+			case depth == 2 && into != nil:
+				*into = append(*into, loc)
+				if lastmod != nil && !w3cDatetime(*lastmod) {
+					badDates = append(badDates, SitemapDate{Loc: loc, Value: *lastmod})
+				}
+				into = nil
+			}
+			if depth == 3 {
+				field = ""
+			}
+			depth--
 		}
 	}
 	return urls, children, badDates, nil

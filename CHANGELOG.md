@@ -6,6 +6,12 @@ here with what to edit.
 
 ## Unreleased
 
+- A sitemap whose elements nest more than 16 deep is not read, and
+  `sitemap.invalid` says so. The protocol and its image, video and news
+  extensions stay within five. A 50 MB sitemap of elements that never close
+  took 2 GB of memory and nine seconds to find no URL in; it is now refused
+  in a few milliseconds. An ordinary sitemap of 50,000 entries is read in
+  about half the time.
 - Every reason a sitemap does not parse is cut at 200 bytes, not only a
   syntax error: a sitemap that declared an encoding 40,000 characters long
   got all of them back in `sitemap.invalid`. A refused encoding now reads

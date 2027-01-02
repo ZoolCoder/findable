@@ -737,6 +737,65 @@ func TestSitemapErrorsAreBounded(t *testing.T) {
 	}
 }
 
+// TestSitemapNestingIsBounded: the XML decoder keeps every open element, so
+// 50 MB of <a> that never close took two gigabytes and nine seconds to find
+// no URL in.
+func TestSitemapNestingIsBounded(t *testing.T) {
+	for name, doc := range map[string]string{
+		"in the root":  "<urlset>" + strings.Repeat("<a>", 1<<20),
+		"in an entry":  "<urlset><url>" + strings.Repeat("<a>", 1<<20),
+		"in a <loc>":   "<urlset><url><loc>" + strings.Repeat("<a>", 1<<20),
+		"one too deep": "<urlset>" + strings.Repeat("<a>", maxSitemapDepth) + strings.Repeat("</a>", maxSitemapDepth) + "</urlset>",
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, _, _, err := parseSitemap([]byte(doc))
+		runtime.ReadMemStats(&after)
+		if err == nil || !strings.Contains(err.Error(), "nested more than") {
+			t.Errorf("%s: err %v", name, err)
+		}
+		if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 8 {
+			t.Errorf("%s: %d MB allocated for a sitemap of %d MB", name, mb, len(doc)>>20)
+		}
+	}
+	deep := "<urlset><url><image:image><image:loc>https://example.com/a.png</image:loc></image:image><loc>https://example.com/a</loc></url></urlset>"
+	if urls, _, _, err := parseSitemap([]byte(deep)); err != nil || !slices.Equal(urls, []string{"https://example.com/a"}) {
+		t.Errorf("a sitemap with an image extension: %q, %v", urls, err)
+	}
+}
+
+// TestSitemapEntry pins what an entry's address and date are when the
+// sitemap writes them oddly.
+func TestSitemapEntry(t *testing.T) {
+	for entry, want := range map[string]SitemapDate{
+		"<loc>/a</loc><loc>/b</loc>":                                  {Loc: "/b"},
+		"<loc>/a</loc><loc></loc>":                                    {Loc: ""},
+		"<loc> <![CDATA[/a?x=1&y=2]]>\n</loc>":                        {Loc: "/a?x=1&y=2"},
+		"<x:loc xmlns:x='urn:x'>/a</x:loc>":                           {Loc: "/a"},
+		"<a><loc>/inner</loc></a>":                                    {Loc: ""},
+		"<loc>/a<b>/inner</b>/c<!-- no -->&amp;</loc>":                {Loc: "/a/c&"},
+		"<loc>/a</loc><lastmod>2026-01-02</lastmod>":                  {Loc: "/a"},
+		"<lastmod>soon</lastmod><loc>/a</loc>":                        {Loc: "/a", Value: "soon"},
+		"<loc>/a</loc><lastmod>2026</lastmod><lastmod/>":              {Loc: "/a", Value: ""},
+		"<loc>/a</loc><lastmod>soon</lastmod><lastmod>2026</lastmod>": {Loc: "/a"},
+	} {
+		for _, kind := range []string{"url", "sitemap"} {
+			urls, children, bad, err := parseSitemap([]byte("<urlset><loc>/outside</loc><" + kind + ">" + entry + "</" + kind + "></urlset>"))
+			got := urls
+			if kind == "sitemap" {
+				got = children
+			}
+			if err != nil || len(urls)+len(children) != 1 || len(got) != 1 || got[0] != want.Loc {
+				t.Errorf("<%s>%s: urls %q, sitemaps %q, %v; want %q", kind, entry, urls, children, err, want.Loc)
+			}
+			wantBad := strings.Contains(entry, "soon</lastmod><loc>") || strings.HasSuffix(entry, "<lastmod/>")
+			if (len(bad) == 1) != wantBad || (wantBad && bad[0] != want) {
+				t.Errorf("<%s>%s: dates reported %v, want %v reported: %v", kind, entry, bad, want, wantBad)
+			}
+		}
+	}
+}
+
 // TestSitemapErrorQuotesItsAddress covers a robots.txt that names a sitemap
 // with terminal control characters in its address.
 func TestSitemapErrorQuotesItsAddress(t *testing.T) {
