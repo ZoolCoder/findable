@@ -226,20 +226,14 @@ func sitemapCharset(label string, in io.Reader) (io.Reader, error) {
 	return nil, errors.New("a sitemap must be UTF-8")
 }
 
+// parseSitemap reads the entries of a sitemap or a sitemap index one at a
+// time and stops one past the number a sitemap may hold: a file of millions
+// of empty entries is a few bytes each on disk and far more once decoded.
 func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, err error) {
 	if bytes.HasPrefix(b, []byte{0x1f, 0x8b}) {
 		if b, err = gunzip(b); err != nil {
 			return nil, nil, nil, err
 		}
-	}
-	type entry struct {
-		Loc     string  `xml:"loc"`
-		Lastmod *string `xml:"lastmod"`
-	}
-	var doc struct {
-		XMLName xml.Name
-		URLs    []entry `xml:"url"`
-		Maps    []entry `xml:"sitemap"`
 	}
 	dec := xml.NewDecoder(bytes.NewReader(b))
 	// The decoder asks for a reader at every <?xml?> declaration it meets,
@@ -252,29 +246,73 @@ func parseSitemap(b []byte) (urls, children []string, badDates []SitemapDate, er
 		declared = true
 		return sitemapCharset(label, in)
 	}
-	if err := dec.Decode(&doc); err != nil {
+	fail := func(err error) ([]string, []string, []SitemapDate, error) {
 		// A syntax error repeats the sitemap's own text.
 		if syntax := (*xml.SyntaxError)(nil); errors.As(err, &syntax) {
 			err = fmt.Errorf("%q", err.Error())
 		}
 		return nil, nil, nil, err
 	}
-	switch doc.XMLName.Local {
+	root, err := sitemapRoot(dec)
+	if err != nil {
+		return fail(err)
+	}
+	switch root.Name.Local {
 	case "urlset", "sitemapindex":
 	default:
-		return nil, nil, nil, fmt.Errorf("root element is <%s>, not <urlset> or <sitemapindex>", doc.XMLName.Local)
+		return nil, nil, nil, fmt.Errorf("root element is <%s>, not <urlset> or <sitemapindex>", root.Name.Local)
 	}
-	read := func(entries []entry) (locs []string) {
-		for _, e := range entries {
-			loc := strings.TrimSpace(e.Loc)
-			locs = append(locs, loc)
-			if e.Lastmod != nil && !w3cDatetime(strings.TrimSpace(*e.Lastmod)) {
-				badDates = append(badDates, SitemapDate{Loc: loc, Value: strings.TrimSpace(*e.Lastmod)})
-			}
+	for len(urls) <= maxSitemapURLs && len(children) <= maxSitemapURLs {
+		tok, err := dec.Token()
+		if err != nil {
+			return fail(err)
 		}
-		return locs
+		start, ok := tok.(xml.StartElement)
+		if _, end := tok.(xml.EndElement); end {
+			// The root's: every element inside it is read or skipped whole.
+			break
+		}
+		if !ok {
+			continue
+		}
+		into := &urls
+		switch start.Name.Local {
+		case "url":
+		case "sitemap":
+			into = &children
+		default:
+			if err := dec.Skip(); err != nil {
+				return fail(err)
+			}
+			continue
+		}
+		var entry struct {
+			Loc     string  `xml:"loc"`
+			Lastmod *string `xml:"lastmod"`
+		}
+		if err := dec.DecodeElement(&entry, &start); err != nil {
+			return fail(err)
+		}
+		loc := strings.TrimSpace(entry.Loc)
+		*into = append(*into, loc)
+		if entry.Lastmod != nil && !w3cDatetime(strings.TrimSpace(*entry.Lastmod)) {
+			badDates = append(badDates, SitemapDate{Loc: loc, Value: strings.TrimSpace(*entry.Lastmod)})
+		}
 	}
-	return read(doc.URLs), read(doc.Maps), badDates, nil
+	return urls, children, badDates, nil
+}
+
+// sitemapRoot skips the prolog of an XML document.
+func sitemapRoot(dec *xml.Decoder) (xml.StartElement, error) {
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return xml.StartElement{}, err
+		}
+		if start, ok := tok.(xml.StartElement); ok {
+			return start, nil
+		}
+	}
 }
 
 // w3cDatetime reports whether s is a date as the sitemap protocol writes

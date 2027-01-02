@@ -6,6 +6,15 @@ here with what to edit.
 
 ## Unreleased
 
+- A sitemap is read one entry at a time and no further than the 50,000
+  entries it may hold. Every entry was decoded before any was counted, so
+  a gzipped sitemap of 76 KB that unpacks to millions of empty entries took
+  a gigabyte of memory. The rest of such a file is no longer checked: it is
+  reported as holding more than 50,000 URLs, as before.
+- A `sitemap.xml` that is a web page, as a server sends when it answers
+  every unknown address with its own HTML, is reported as having the root
+  element `<html>`. It was reported with the XML parser's first complaint
+  about the HTML.
 - A `max-snippet:`, `max-image-preview:` or `max-video-preview:` rule with
   no value no longer takes the rule after a comma, or the next robots meta
   tag, as its value. `max-snippet:` in one tag and `none` in the next read

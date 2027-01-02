@@ -659,6 +659,48 @@ func TestSitemapParseErrorIsQuoted(t *testing.T) {
 	}
 }
 
+// TestSitemapIsReadNoFurtherThanItsLimit: a sitemap is read one entry at a
+// time. Every entry of a file of millions was decoded before any was
+// counted, which took a gigabyte for a gzipped file of 76 KB.
+func TestSitemapIsReadNoFurtherThanItsLimit(t *testing.T) {
+	urlset := "<urlset>" + strings.Repeat("<url/>", maxSitemapURLs+10) + "<broken"
+	urls, _, _, err := parseSitemap([]byte(urlset))
+	if err != nil || len(urls) != maxSitemapURLs+1 {
+		t.Fatalf("%d entries kept, %v: want %d and nothing read after them", len(urls), err, maxSitemapURLs+1)
+	}
+	sm := collectSitemap([]string{"s"}, false, func(string) ([]byte, error) { return []byte(urlset), nil })
+	if len(sm.URLs) != maxSitemapURLs || !strings.Contains(sm.Err, "more than 50000 URLs") {
+		t.Errorf("%d URLs, err %q", len(sm.URLs), sm.Err)
+	}
+
+	index := "<sitemapindex>" + strings.Repeat("<sitemap/>", maxSitemapURLs+10) + "<broken"
+	if _, children, _, err := parseSitemap([]byte(index)); err != nil || len(children) != maxSitemapURLs+1 {
+		t.Errorf("%d sitemaps kept, %v: want %d", len(children), err, maxSitemapURLs+1)
+	}
+
+	// Under the limit the whole file is still read, and what follows the
+	// root element is not.
+	if _, _, _, err := parseSitemap([]byte("<urlset><url/><broken")); err == nil {
+		t.Error("a sitemap that breaks off was read without an error")
+	}
+	urls, children, _, err := parseSitemap([]byte(`<!-- c --><urlset><x><url><loc>/deep</loc></url></x><url><loc> /a </loc></url><sitemap><loc>/s</loc></sitemap></urlset><broken`))
+	if err != nil || !slices.Equal(urls, []string{"/a"}) || !slices.Equal(children, []string{"/s"}) {
+		t.Errorf("urls %q, sitemaps %q, %v", urls, children, err)
+	}
+	if _, _, _, err := parseSitemap(nil); err == nil {
+		t.Error("an empty sitemap was read without an error")
+	}
+}
+
+// TestSitemapThatIsAWebPage: a server that answers /sitemap.xml with its
+// HTML error page is told so, not given the XML parser's view of the HTML.
+func TestSitemapThatIsAWebPage(t *testing.T) {
+	_, _, _, err := parseSitemap([]byte("<!doctype html><html><head><meta charset=utf-8></head><body><br></body></html>"))
+	if err == nil || !strings.Contains(err.Error(), "root element is") {
+		t.Errorf("an HTML page as a sitemap: %v", err)
+	}
+}
+
 func TestSitemapEncoding(t *testing.T) {
 	latin1 := "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><urlset><url><loc>https://example.com/caf\xe9</loc></url></urlset>"
 	urls, _, _, err := parseSitemap([]byte(latin1))
