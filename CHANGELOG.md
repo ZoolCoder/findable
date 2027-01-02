@@ -6,6 +6,10 @@ here with what to edit.
 
 ## Unreleased
 
+- `robots.typo` reports the first five misspelt keys of a `robots.txt` and
+  then one finding with the number of the rest. A file that spelt one slip
+  thousands of ways got a finding for each. The same key in another case is
+  now one key.
 - A page that puts one `<h1>` inside another is read once. Each heading used
   to copy all the text inside it, so 250 headings around 5 MB of text took
   4.5 seconds to read, and now take 0.13. The headings reported are the same.

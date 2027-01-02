@@ -287,6 +287,10 @@ func (c *run) crawl() {
 	}
 }
 
+// maxRobotsTypos is how many misspelt robots.txt keys get a finding of
+// their own: a file can spell one slip ten thousand ways.
+const maxRobotsTypos = 5
+
 func (c *run) robots() {
 	if !c.site.Robots.Found {
 		c.add("robots.missing", Warn, "", "there is no robots.txt", "Publish /robots.txt with a Sitemap: line.")
@@ -298,12 +302,20 @@ func (c *run) robots() {
 	}
 	seen := map[string]bool{}
 	for _, typo := range r.Typos {
-		if seen[typo.Key] {
+		key := strings.ToLower(typo.Key)
+		if seen[key] {
 			continue
 		}
-		seen[typo.Key] = true
+		seen[key] = true
+		if len(seen) > maxRobotsTypos {
+			continue
+		}
 		c.add("robots.typo", Warn, "", fmt.Sprintf("robots.txt line %d: %q is not a directive, so a crawler that does not guess at it skips the line", typo.Line, typo.Key),
 			"Write it as "+typo.Means+":.")
+	}
+	if more := len(seen) - maxRobotsTypos; more > 0 {
+		c.add("robots.typo", Warn, "", fmt.Sprintf("robots.txt has %d more keys that are not a directive", more),
+			"Correct them the same way: User-agent, Allow, Disallow or Sitemap.")
 	}
 	var crawlers []string
 	rules := map[string]site.AgentRules{}

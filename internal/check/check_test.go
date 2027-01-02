@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -689,6 +690,29 @@ func TestJobPostingLastDay(t *testing.T) {
 		if expired != want {
 			t.Errorf("validThrough %s: expired = %v", through, expired)
 		}
+	}
+}
+
+// TestRobotsTyposAreCounted: a robots.txt can spell one slip ten thousand
+// ways, and each spelling was a finding of its own.
+func TestRobotsTyposAreCounted(t *testing.T) {
+	s := load(t, func(map[string]string) {})
+	for i := range 400 {
+		s.Robots.Body += fmt.Sprintf("Disallow%c%c: /x\n", 'a'+i%20, 'a'+i/20)
+	}
+	s.Robots.Body += "Dissallow: /x\nDISSALLOW: /y\n"
+	var typos []Finding
+	for _, f := range Run(s, target()) {
+		if f.Check == "robots.typo" {
+			typos = append(typos, f)
+		}
+	}
+	if len(typos) != maxRobotsTypos+1 {
+		t.Fatalf("%d robots.typo findings for 401 misspelt keys, want %d and one that counts the rest", len(typos), maxRobotsTypos)
+	}
+	want := fmt.Sprintf("%d more", 401-maxRobotsTypos)
+	if !slices.ContainsFunc(typos, func(f Finding) bool { return strings.Contains(f.Message, want) }) {
+		t.Errorf("no finding says %s: %q", want, typos)
 	}
 }
 
