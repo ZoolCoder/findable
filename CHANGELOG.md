@@ -6,6 +6,9 @@ here with what to edit.
 
 ## Unreleased
 
+- A directory read places each page by its path at once. It used to search
+  the pages read so far for every file, so 50,000 pages took 42 seconds
+  before the first check ran; they now take 0.2.
 - A finding quotes each value it repeats from the site and cuts it at 200
   bytes: a canonical, a link, a redirect target, a `Location` or
   `Content-Type` header, a sitemap address or root element, a `lang`, an

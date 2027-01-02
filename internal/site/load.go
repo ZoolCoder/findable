@@ -39,6 +39,8 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 	s.LLMsFull = readFile(root, "llms-full.txt")
 	s.Sitemap = dirSitemap(root, base, ParseRobots(s.Robots.Body).Sitemaps)
 
+	// at is where each path's page stands in s.Pages until they are sorted.
+	at := map[string]int{}
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() || slices.Contains(Skip, path.Base(name)) {
 			return err
@@ -57,7 +59,7 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 			return nil
 		}
 		page.Served = servedPath(name)
-		s.addFilePage(page, name)
+		s.addFilePage(at, page, name)
 		return nil
 	})
 	slices.SortFunc(s.Pages, func(a, b Page) int { return strings.Compare(a.Path, b.Path) })
@@ -66,9 +68,10 @@ func LoadDir(dir string, base *url.URL) (Site, error) {
 
 // addFilePage adds the page read from file name, keeping only one page per
 // path: a.html wins over a/index.html.
-func (s *Site) addFilePage(page Page, name string) {
-	i := slices.IndexFunc(s.Pages, func(p Page) bool { return p.Path == page.Path })
-	if i < 0 {
+func (s *Site) addFilePage(at map[string]int, page Page, name string) {
+	i, found := at[page.Path]
+	if !found {
+		at[page.Path] = len(s.Pages)
 		s.Pages = append(s.Pages, page)
 		return
 	}
